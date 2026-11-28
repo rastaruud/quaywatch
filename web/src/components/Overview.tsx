@@ -1,9 +1,9 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ChangeEvent } from "react";
 import { api } from "../api";
 import { buildGroups, isContainer, issueTitle, type Issue } from "../derive";
-import { useEvents, useUpdate } from "../hooks";
+import { useEvents, useMyPrefs, useUpdate } from "../hooks";
 import { ago, dur } from "../time";
-import type { LinkState, Overview, Sensor } from "../types";
+import type { Hideable, LinkState, Overview, Sensor } from "../types";
 import { MaintPanel } from "./MaintPanel";
 import { UpdateNotice } from "./UpdateNotice";
 import { Icon, KIND, Panel, Spark } from "./ui";
@@ -124,6 +124,9 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
   const groups = useMemo(() => buildGroups(data.devices), [data.devices]);
   const events = useEvents(rev);
   const { info: update } = useUpdate();
+  const { prefs, save: savePrefs } = useMyPrefs();
+  const hidden = new Set<Hideable>(prefs.hide ?? []);
+  const setShown = (k: Hideable, on: boolean) => { const next = (["maint", "stacks", "recent"] as Hideable[]).filter((x) => (x === k ? !on : hidden.has(x))); void savePrefs({ hide: next }).catch(() => notify("Could not save", "err")); };
   const c = data.counts;
   const total = (c.up ?? 0) + (c.warning ?? 0) + (c.down ?? 0) + (c.unknown ?? 0);
   const inMaint = data.devices.filter((d) => d.maint).length;
@@ -145,6 +148,16 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
         <Chip label="Up" n={c.up ?? 0} tone="border-up-line bg-up-bg text-up-fg" active={stateView === "up"} onClick={() => toggleState("up")} />
         <Chip label="Paused" n={c.paused ?? 0} tone="border-paused-line bg-paused-bg text-paused-fg" active={stateView === "paused"} onClick={() => toggleState("paused")} hideOnPhoneWhenZero />
         <Chip label="Updates" n={updates} tone="border-update-line bg-update-bg text-update-fg" active={stateView === "update"} onClick={() => toggleState("update")} />
+        <details className="relative ml-auto self-start">
+          <summary className="btn cursor-pointer list-none text-xs" aria-label="Choose what the overview shows">Customize</summary>
+          <fieldset className="absolute right-0 z-20 mt-1 flex w-60 flex-col gap-1 rounded-xl border border-line bg-panel p-3 text-sm shadow-lg">
+            <legend className="sr-only">Panels on the overview</legend>
+            <span className="mb-1 text-xs text-muted">Shown only for you.</span>
+            {([["maint", "Maintenance"], ["stacks", "Stacks and devices"], ["recent", "Recent changes"]] as [Hideable, string][]).map(([k, l]) => (
+              <label key={k} className="flex min-h-[28px] items-center gap-2"><input type="checkbox" checked={!hidden.has(k)} onChange={(e: ChangeEvent<HTMLInputElement>) => setShown(k, e.target.checked)} />{l}</label>
+            ))}
+          </fieldset>
+        </details>
         {inMaint > 0 ? <Chip label="Maintenance" n={inMaint} tone="border-line bg-panel text-muted" onClick={() => document.getElementById("maintenance")?.scrollIntoView({ behavior: "smooth", block: "start" })} /> : null}
       </div>
 
@@ -197,10 +210,10 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
         </section>
       ) : null}
 
-      <MaintPanel devices={data.devices} canAct={canAct} notify={notify} reload={reload} />
+      {hidden.has("maint") ? null : <MaintPanel devices={data.devices} canAct={canAct} notify={notify} reload={reload} />}
 
       <div className="flex flex-wrap gap-[18px]">
-        <div className="min-w-0 flex-[3_1_340px]">
+        {hidden.has("stacks") ? null : <div className="min-w-0 flex-[3_1_340px]">
           <Panel id="groups-h" title={issues.length ? "Stacks and devices" : "Everything is fine"} sub={`${c.up ?? 0} of ${total} sensors up`}>
             {groups.length === 0 ? <div className="text-sm text-muted">No sensors yet.</div> : groups.map((g) => (
               <a key={g.name} href={g.stack ? `#/manage?stack=${encodeURIComponent(g.name)}` : "#/manage"} className="-mx-2 flex items-center gap-3 rounded-lg border-t border-line px-2 py-2.5 text-sm hover:bg-page" aria-label={g.stack ? `Show the devices of stack ${g.name}` : `Show all devices (${g.name})`}>
@@ -213,8 +226,8 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
               </a>
             ))}
           </Panel>
-        </div>
-        <div className="min-w-0 flex-[2_1_280px]">
+        </div>}
+        {hidden.has("recent") ? null : <div className="min-w-0 flex-[2_1_280px]">
           <Panel id="ev-h" title="Recent changes">
             {events.length === 0 ? <div className="text-sm text-muted">No changes yet.</div> : events.map((e) => {
               const s = e.new === "down" ? "text-down-fg" : e.new === "warning" ? "text-warn-fg" : "text-up-fg";
@@ -227,7 +240,7 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
             })}
             <a href="#/events" className="mt-1 inline-flex min-h-[28px] items-center text-[13px] font-semibold text-accent">All events</a>
           </Panel>
-        </div>
+        </div>}
       </div>
 
       <div className="text-xs text-muted">

@@ -1,5 +1,6 @@
 import { useState, type ChangeEvent } from "react";
 import { useUpdate } from "../../hooks";
+import { ThemeChoice } from "../ThemeChoice";
 import { api } from "../../api";
 import type { Overview } from "../../types";
 import { Btn, Field, Hint, Intro, Loading, Section, errText, numOr, useLoad, type Notify } from "./kit";
@@ -23,6 +24,7 @@ function Limits({ set, data, notify, onSaved }: { set: Record<string, number>; d
   return (
     <div className="flex flex-col gap-4">
       <Intro>Name and look, data retention, limits for the host dials, Docker discovery and information about this installation.</Intro>
+      <Section id="appearance" title="Appearance"><ThemeChoice /><Hint>Applies to this browser only. Everybody can also set it under My account.</Hint></Section>
       <Identity notify={notify} />
       <div className="grid gap-4 lg:grid-cols-2">
         <Section id="dials" title="Dial limits">

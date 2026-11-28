@@ -145,6 +145,9 @@ See `agent/README.md`. **Agents** page → *Download* gives a ready-to-run `inst
 - **Disk full forecast:** add it to a device that has an agent disk sensor and type that sensor's name (for example `Volume 1`). It fits a straight line through the last days of readings and shows "would be full in about 12 days"; yellow at 14 days, red at 3. It needs about half a day of data first.
 - **Heartbeat for backups:** add a Heartbeat sensor and pick a preset (daily / weekly / hourly). On the sensor page "Show examples" gives ready commands for restic, borg and rsync that report success and failure.
 
+## Personal settings
+Everybody can choose what the overview shows (**Customize**), save filters on Manage as **views**, and pick the theme (light / dark / automatic) under **My account**; administrators also find the theme in Settings › General › Appearance. Overview panels and views are stored with the account (in open mode without accounts: in the browser); the theme is kept in the browser.
+
 ## Updates and the status page
 - **Automatic updates:** per container, either a time (`03:30`, every day) or the word `window`: updated only inside the **update window** (Settings › General: days and hours, may run over midnight) and only when a newer image is waiting. After each update the new container must stay up (and healthy, if it has a health check); otherwise the old one is put back and you are told.
 - **Public status page** (`/status`): mark devices with "Show on the public status page". It can be open to everybody who reaches the address, or restricted to the **secret link** (`/status?key=...`) that Settings › Integrations › Status page shows; "New link" makes the old one stop working.

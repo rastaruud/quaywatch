@@ -21,7 +21,7 @@ function StatusForm({ c, name, notify, reload }: { c: Cfg; name: string; notify:
       <Intro>A public, read-only page for family, customers or colleagues. It shows only the devices you mark for it, with “operational / degraded / outage”, availability of the last 30 days and recent incidents. No details, no log lines, no sign-in.</Intro>
       <Section id="pub" title="Status page">
         <Check label="Publish the status page" checked={en} onChange={setEn} />
-        <Field label="Title" value={title} onChange={setTitle} placeholder={`${name} status`} />
+        <Field label="Title" value={title} onChange={setTitle} placeholder={`${name} Status`} />
         <Area label="Message (optional, e.g. planned work)" rows={3} value={msg} onChange={setMsg} />
         <Select label="Who can see it" value={access} onChange={setAccess} options={[["open", "Anybody who can reach this address"], ["link", "Only people who have the secret link"]]}
           hint={access === "link" ? "The page answers “not found” without the right key in the address, so it does not show up for anybody guessing." : "Choose this if Quaywatch is reachable from the internet and the page is only meant for a few people."} />

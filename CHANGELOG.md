@@ -2,6 +2,14 @@
 
 Newest first. The release notes on GitHub are taken from the section with the same version number.
 
+## 1.9.0
+- **Your own overview:** the "Customize" button hides panels you do not need (Maintenance, Stacks and devices, Recent changes); the choice belongs to your account.
+- **Saved views on Manage:** save the current filter, stack, "only in maintenance" and sort order under a name and come back with one click (up to 10 per person).
+- **Theme moved:** light / dark / automatic is now in Settings > General > Appearance and in My account (so people without Settings can still change it); it is no longer above "Sign out".
+- **Status page:** title "Quaywatch Status" (your name from Settings > General), a clearly coloured overall banner with readable text.
+- Accessibility check of every Settings page (light and dark, desktop and phone): no problems found.
+- Fix: saving a view could fail on the server (missing import); fixed before release.
+
 ## 1.8.0
 - **Update window:** Settings > General > Update window (days, from/until, over midnight allowed). A container whose automatic update is set to the word `window` is updated only inside the window and only when a newer image is waiting; the new container is checked and the old one is put back if it does not come up. A fixed time like `03:30` still works as before.
 - **Status page:** choose "Only people who have the secret link" (Settings > Integrations > Status page). Without the right key in the address the page answers "not found". "New link" replaces the key. The page also follows the name set in Settings > General.

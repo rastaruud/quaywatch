@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { api } from "../api";
-import { getTheme, setTheme, type ThemePref } from "../theme";
 import type { Brand, Device, LinkState, Role } from "../types";
 import { Icon, Wordmark, type IconName } from "./ui";
 
@@ -20,24 +19,6 @@ const allowed = (role: Role) => NAV.filter((n) => RANK[role] >= RANK[n.need]);
 
 function Logo({ brand, size }: { brand: Brand; size: number }) {
   return <img src={brand.logo || "/static/logo-mark.svg"} alt="" width={size} height={size} className="rounded-lg" />;
-}
-
-function ThemeButton({ className = "" }: { className?: string }) {
-  const [pref, setPref] = useState<ThemePref>(getTheme());
-  const next: Record<ThemePref, ThemePref> = { auto: "light", light: "dark", dark: "auto" };
-  const label = pref === "auto" ? "Auto" : pref === "light" ? "Light" : "Dark";
-  return (
-    <button
-      type="button"
-      className={className}
-      onClick={() => { const n = next[pref]; setTheme(n); setPref(n); }}
-      aria-label={`Theme: ${label}. Click to change.`}
-      title="Theme: follows the system when set to Auto"
-    >
-      <Icon name={pref === "dark" ? "moon" : "sun"} size={16} />
-      <span>Theme: {label}</span>
-    </button>
-  );
 }
 
 async function signOut() {
@@ -71,7 +52,6 @@ export function Sidebar({ brand, role, user, auth, attention, route }: { brand: 
         <div className="font-semibold text-white">{user || "Not signed in"}</div>
         <div className="text-navink">{role === "admin" ? "Administrator" : role === "operator" ? "Operator" : "Viewer"}</div>
         <div className="mt-2 flex flex-col items-start gap-1">
-          <ThemeButton className="inline-flex min-h-[32px] items-center gap-2 rounded-md text-navink hover:text-white" />
           {auth ? <a href="#/account" title="Account and security" className="inline-flex min-h-[32px] items-center gap-2 rounded-md text-navink hover:text-white">My account &amp; security</a> : null}
           {auth ? (
             <button type="button" onClick={() => void signOut()} className="inline-flex min-h-[32px] items-center gap-2 rounded-md text-navink hover:text-white">
@@ -181,7 +161,6 @@ export function MobileBar({ role, user, auth, route }: { role: Role; user: strin
             </a>
           ))}
           {auth ? <a href="#/account" className="flex min-h-[48px] items-center gap-3 rounded-lg px-3 text-[15px] font-medium hover:bg-page">My account &amp; security</a> : null}
-          <ThemeButton className="flex min-h-[48px] w-full items-center gap-3 rounded-lg px-3 text-[15px] font-medium hover:bg-page" />
           {auth ? (
             <button type="button" onClick={() => void signOut()} className="flex min-h-[48px] w-full items-center gap-3 rounded-lg px-3 text-[15px] font-medium hover:bg-page">
               <Icon name="signout" /> Sign out ({user})

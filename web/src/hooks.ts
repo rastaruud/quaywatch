@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { applyTheme, getTheme, hexToRgb } from "./theme";
-import type { UpdateInfo, Brand, EventRow, History, HistoryPoint, LinkState, Overview } from "./types";
+import type { MyPrefs, UpdateInfo, Brand, EventRow, History, HistoryPoint, LinkState, Overview } from "./types";
 
 const POLL_NO_WS = 10_000;      // reload this often while the WebSocket is not connected
 const POLL_WITH_WS = 60_000;    // safety net while it is connected
@@ -213,4 +213,31 @@ export function useUpdate(): { info: UpdateInfo | null; check: () => Promise<Upd
     return () => { live = false; window.clearInterval(id); };
   }, []);
   return { info, check };
+}
+
+/** The person's own settings (hidden overview panels, saved Manage views). Stored with the account; without a personal account (open mode) in this browser. */
+export function useMyPrefs(): { prefs: MyPrefs; ready: boolean; save: (patch: MyPrefs) => Promise<void> } {
+  const [prefs, setPrefs] = useState<MyPrefs>({});
+  const [ready, setReady] = useState(false);
+  const local = useRef(false);
+  useEffect(() => {
+    let live = true;
+    api<{ open?: boolean; kind?: string; prefs?: MyPrefs }>("/api/me")
+      .then((r) => {
+        if (!live) return;
+        if (r.kind !== "user") { local.current = true; try { setPrefs(JSON.parse(window.localStorage.getItem("qw-prefs") ?? "{}") as MyPrefs); } catch { /* keep empty */ } }
+        else setPrefs(r.prefs ?? {});
+        setReady(true);
+      })
+      .catch(() => { if (live) setReady(true); });
+    return () => { live = false; };
+  }, []);
+  const save = useCallback(async (patch: MyPrefs) => {
+    const next = { ...prefs, ...patch };
+    setPrefs(next);
+    if (local.current) { try { window.localStorage.setItem("qw-prefs", JSON.stringify(next)); } catch { /* private mode */ } return; }
+    const r = await api<{ prefs: MyPrefs }>("/api/me/prefs", "PUT", { prefs: patch });
+    setPrefs(r.prefs);
+  }, [prefs]);
+  return { prefs, ready, save };
 }

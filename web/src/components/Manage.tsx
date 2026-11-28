@@ -2,7 +2,8 @@ import { DeviceForm } from "./Forms";
 import { useMemo, useState, type ChangeEvent } from "react";
 import { api } from "../api";
 import { SEVERITY, isContainer, worst, type Worst } from "../derive";
-import type { Device, Role } from "../types";
+import { useMyPrefs } from "../hooks";
+import type { Device, Role, SavedView } from "../types";
 
 type Notify = (msg: string, tone: "ok" | "err") => void;
 type SortKey = "name" | "status" | "stack" | "host";
@@ -34,6 +35,10 @@ function stackFromHash(): string {
 
 export function ManagePage({ devices, role, notify, reload }: { devices: Device[]; role: Role; notify: Notify; reload: () => void }) {
   const [adding, setAdding] = useState(false);
+  const { prefs, save: savePrefs } = useMyPrefs();
+  const views = prefs.views ?? [];
+  const [naming, setNaming] = useState(false);
+  const [viewName, setViewName] = useState("");
   const [q, setQ] = useState("");
   const [stack, setStack] = useState(() => stackFromHash());
   const [onlyMaint, setOnlyMaint] = useState(false);
@@ -50,6 +55,16 @@ export function ManagePage({ devices, role, notify, reload }: { devices: Device[
     const val = (d: Device) => sort.key === "status" ? SEVERITY[worst(d)] : sort.key === "name" ? d.name.toLowerCase() : sort.key === "stack" ? (d.grp ?? "~").toLowerCase() : (d.host_name ?? "").toLowerCase();
     return [...list].sort((a, b) => (val(a) < val(b) ? -1 : val(a) > val(b) ? 1 : a.name.localeCompare(b.name)) * sort.dir);
   }, [devices, q, stack, onlyMaint, sort]);
+
+  const applyView = (v: SavedView) => { setQ(v.q); setStack(v.stack); setOnlyMaint(v.maint); setSort({ key: v.key, dir: v.dir }); };
+  const saveView = async () => {
+    const name = viewName.trim();
+    if (!name) return;
+    const v: SavedView = { name, q: q.trim(), stack, maint: onlyMaint, key: sort.key, dir: sort.dir };
+    const next = [...views.filter((x) => x.name.toLowerCase() !== name.toLowerCase()), v].slice(-10);
+    try { await savePrefs({ views: next }); setNaming(false); setViewName(""); notify(`View “${name}” saved`, "ok"); } catch { notify("Could not save the view", "err"); }
+  };
+  const dropView = async (name: string) => { try { await savePrefs({ views: views.filter((x) => x.name !== name) }); } catch { notify("Could not remove the view", "err"); } };
 
   const visibleIds = rows.map((d) => d.id);
   const allOn = visibleIds.length > 0 && visibleIds.every((i) => sel.has(i));
@@ -94,6 +109,23 @@ export function ManagePage({ devices, role, notify, reload }: { devices: Device[
         {role === "admin" ? <button type="button" className="btn min-h-[40px] border-accent text-accent" onClick={() => setAdding(true)}>＋ Add device</button> : null}
         {devices.some((d) => d.maint) ? <label className="flex min-h-[40px] items-center gap-2 text-sm"><input type="checkbox" checked={onlyMaint} onChange={(e: ChangeEvent<HTMLInputElement>) => setOnlyMaint(e.target.checked)} /> Only in maintenance</label> : null}
         <span className="ml-auto text-xs text-muted" aria-live="polite">{rows.length} of {devices.length} devices · {sel.size} selected</span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Saved views">
+        <span className="text-muted">Views:</span>
+        {views.map((v) => (
+          <span key={v.name} className="inline-flex items-center overflow-hidden rounded-full border border-line bg-panel">
+            <button type="button" className="min-h-[28px] px-3 font-semibold hover:text-accent" onClick={() => applyView(v)}>{v.name}</button>
+            <button type="button" className="min-h-[28px] px-2 text-muted hover:text-down-fg" aria-label={`Remove the view ${v.name}`} onClick={() => void dropView(v.name)}>×</button>
+          </span>
+        ))}
+        {naming ? (
+          <form className="inline-flex items-center gap-2" onSubmit={(e: { preventDefault: () => void }) => { e.preventDefault(); void saveView(); }}>
+            <input autoFocus aria-label="Name of the view" placeholder="Name, e.g. Media problems" maxLength={40} value={viewName} onChange={(e: ChangeEvent<HTMLInputElement>) => setViewName(e.target.value)} className="h-8 w-48 rounded-lg border border-line bg-panel px-2 text-sm" />
+            <button type="submit" className="btn min-h-[28px] py-0 text-xs">Save</button>
+            <button type="button" className="btn min-h-[28px] py-0 text-xs" onClick={() => { setNaming(false); setViewName(""); }}>Cancel</button>
+          </form>
+        ) : <button type="button" className="btn min-h-[28px] py-0 text-xs" onClick={() => setNaming(true)}>Save the current filter as a view</button>}
       </div>
 
       <div role="region" aria-label="Actions for the selected devices" className={`card flex flex-wrap items-center gap-2 p-3 ${sel.size ? "border-accent" : "opacity-70"}`}>

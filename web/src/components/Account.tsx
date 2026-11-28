@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { ago } from "../time";
 import { createPasskey, passkeyError, passkeysSupported } from "../webauthn";
+import { ThemeChoice } from "./ThemeChoice";
 import { Badge, Btn, Field, FormModal, Modal, Table, copyText, errText, useLoad, when, Loading, type Notify } from "./settings/kit";
 
 interface Me { user: string; role: string; kind: string; email?: string; source?: string; totp_enabled?: boolean; recovery_left?: number; passkeys?: number; can_password?: boolean; last_login?: number | null; must_setup_mfa?: boolean; require_mfa: boolean }
@@ -60,6 +61,7 @@ export function AccountPage({ now, notify }: { now: number; notify: Notify }) {
         </dl>
       </Box>
 
+      <Box title="Appearance"><ThemeChoice /></Box>
       <Box title="Two-factor authentication">
         {!isUser ? <p className="m-0 text-sm text-muted">Sign in with a personal account to use two-factor authentication.</p>
           : sso ? <p className="m-0 text-sm text-muted">You sign in through single sign-on. Two-factor authentication is handled by your identity provider.</p>

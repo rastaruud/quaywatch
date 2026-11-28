@@ -83,3 +83,7 @@ export interface HistoryPoint { t: number; v: number | null; v2?: number | null;
 export interface History { points: HistoryPoint[]; from: number; to: number; bucket: number; range: string }
 
 export type LinkState = "live" | "polling" | "stale";
+
+export type Hideable = "maint" | "stacks" | "recent";
+export interface SavedView { name: string; q: string; stack: string; maint: boolean; key: "name" | "status" | "stack" | "host"; dir: 1 | -1 }
+export interface MyPrefs { hide?: Hideable[]; views?: SavedView[] }

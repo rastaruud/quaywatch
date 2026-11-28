@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+import re
 import secrets
 import time
 from typing import Optional
@@ -144,6 +145,26 @@ class KeyIn(BaseModel):
     ip_allow: str = Field(default="", max_length=500)
 
 
+HIDEABLE = ("maint", "stacks", "recent")
+SORT_KEYS = ("name", "status", "stack", "host")
+
+
+def clean_views(raw):
+    """Saved Manage views: [{name, q, stack, maint, key, dir}] - at most 10, every field checked."""
+    out = []
+    for v in raw[:100]:
+        if len(out) >= 10:
+            break
+        if not isinstance(v, dict):
+            continue
+        name = re.sub(r"[<>\"'`]", "", str(v.get("name", ""))).strip()[:40]
+        if not name or any(o["name"].lower() == name.lower() for o in out):
+            continue
+        out.append({"name": name, "q": str(v.get("q", ""))[:80], "stack": str(v.get("stack", ""))[:60], "maint": bool(v.get("maint")),
+                    "key": v.get("key") if v.get("key") in SORT_KEYS else "status", "dir": -1 if v.get("dir") == -1 else 1})
+    return out
+
+
 PREF_KEYS = {"view": ("dials", "graphs", "list"), "theme": ("auto", "dark", "light"), "lang": ("en", "de"), "group": ("none", "stack")}
 
 
@@ -265,12 +286,19 @@ async def me_prefs(body: PrefsIn, request: Request):
             clean[k] = [str(x)[:60] for x in v[:12] if str(x).strip()]
         elif k in ("collapsed", "sort", "grange") and isinstance(v, (str, bool)):
             clean[k] = v if not isinstance(v, str) else v[:30]
+        elif k == "hide" and isinstance(v, list):                  # overview panels the user does not want to see
+            clean[k] = [x for x in v if x in HIDEABLE][:len(HIDEABLE)]
+        elif k == "views" and isinstance(v, list):                 # saved views of the Manage list
+            clean[k] = clean_views(v)
     try:
         cur = json.loads(u["prefs"] or "{}")
     except ValueError:
         cur = {}
     cur.update(clean)
-    db.x("UPDATE users SET prefs=? WHERE id=?", (json.dumps(cur)[:4000], u["id"]))
+    blob = json.dumps(cur)
+    if len(blob) > 6000:
+        raise HTTPException(400, "too many saved settings (remove a saved view)")
+    db.x("UPDATE users SET prefs=? WHERE id=?", (blob, u["id"]))
     return {"ok": True, "prefs": cur}
 
 

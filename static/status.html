@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark light">
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
-<title>Status</title>
+<title>Quaywatch Status</title>
 <style>
   :root { --bg:#0f1319; --panel:#1b212b; --line:#2c3645; --text:#e6e9ee; --muted:#8b96a6; --up:#2fb344; --warning:#f2b705; --down:#e5383b; --unknown:#7b8494; --paused:#3b82f6; }
   @media (prefers-color-scheme: light) { :root { --bg:#f2f4f8; --panel:#fff; --line:#d3d9e2; --text:#1b2330; --muted:#5b6879; --up:#1f9d37; --warning:#e0a800; --down:#d62f33; } }
@@ -14,8 +14,12 @@
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
   main { max-width: 760px; margin: 0 auto; padding: 28px 16px 40px; }
   h1 { margin: 0 0 4px; font-size: 26px; } h2 { font-size: 16px; margin: 28px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
-  .overall { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); border-left: 6px solid var(--unknown); margin: 16px 0; font-size: 18px; font-weight: 600; }
-  .overall.up { border-left-color: var(--up); } .overall.warning { border-left-color: var(--warning); } .overall.down { border-left-color: var(--down); }
+  .overall { display: flex; align-items: center; gap: 12px; padding: 18px 20px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); margin: 16px 0; font-size: 19px; font-weight: 700; }
+  /* solid colours with readable text (contrast at least 4.5:1) */
+  .overall.up { background: #1b7f3a; border-color: #1b7f3a; color: #fff; }
+  .overall.warning { background: #f2b705; border-color: #f2b705; color: #1b1b1b; }
+  .overall.down { background: #c62828; border-color: #c62828; color: #fff; }
+  .overall.unknown { background: #5b6879; border-color: #5b6879; color: #fff; }
   .msg { padding: 10px 14px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); margin-bottom: 14px; white-space: pre-wrap; }
   .svc { display: flex; align-items: center; gap: 10px; padding: 11px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; margin-bottom: 8px; }
   .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--unknown); flex: none; }
@@ -29,7 +33,7 @@
 </head>
 <body>
 <main>
-  <h1 id="title">Status</h1>
+  <h1 id="title">Quaywatch Status</h1>
   <div class="overall" id="overall">Loading…</div>
   <div class="msg" id="msg" hidden></div>
   <h2>Services</h2><div id="svcs"></div>
@@ -46,13 +50,14 @@
       if (!r.ok) throw new Error(r.status === 404 ? "The status page is switched off." : "Cannot load the status.");
       const d = await r.json();
       document.title = d.title; $("title").textContent = d.title;
-      $("overall").className = "overall " + (d.services.some((s) => s.status === "down") ? "down" : d.services.some((s) => s.status === "warning") ? "warning" : d.services.length ? "up" : "");
-      $("overall").textContent = d.overall;
+      const tone = { operational: "up", degraded: "warning", outage: "down" }[d.overall] || "unknown";
+      const words = { up: "All systems operational", warning: "Some services are degraded", down: "Outage: some services are down", unknown: "Status unknown" };
+      $("overall").className = "overall " + tone; $("overall").textContent = words[tone];
       $("msg").hidden = !d.message; $("msg").textContent = d.message || "";
       $("svcs").innerHTML = d.services.map((s) => `<div class="svc"><span class="dot ${esc(s.status)}"></span><span class="n">${esc(s.name)}</span><span class="s">${esc(s.label)}</span><span class="u">${s.uptime30 == null ? "" : esc(s.uptime30) + " % · 30 d"}</span></div>`).join("") || '<p class="s">No services are published.</p>';
       $("incs").innerHTML = d.incidents.map((i) => `<div class="inc"><span>${esc(new Date(i.ts * 1000).toLocaleString())}</span><b>${esc(i.service)}</b><span class="k ${esc(i.kind)}">${esc(KIND[i.kind] || i.kind)}</span></div>`).join("") || '<p class="s" style="color:var(--muted)">No incidents.</p>';
       $("foot").textContent = `${d.name} · updated ${new Date(d.generated * 1000).toLocaleTimeString()}`;
-    } catch (e) { $("overall").className = "overall"; $("overall").textContent = e.message; }
+    } catch (e) { $("overall").className = "overall unknown"; $("overall").textContent = e.message; }
   }
   load(); setInterval(load, 30000);
 </script>

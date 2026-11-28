@@ -63,7 +63,7 @@ def build(now=None):
         for r in rows[:25]:
             kind = "outage" if r["new"] == "down" else "degraded" if r["new"] == "warning" else "recovered"
             incidents.append({"ts": r["ts"], "service": ids[r["device_id"]], "kind": kind})
-    return {"title": kv_get("status_title") or f"{common.name()} status", "message": kv_get("status_message"), "overall": LABEL[worst],
+    return {"title": kv_get("status_title") or f"{common.name()} Status", "message": kv_get("status_message"), "overall": LABEL[worst],
             "services": items, "incidents": incidents, "generated": now, "name": common.name()}
 
 
