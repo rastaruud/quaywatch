@@ -203,7 +203,7 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
         <div className="min-w-0 flex-[3_1_340px]">
           <Panel id="groups-h" title={issues.length ? "Stacks and devices" : "Everything is fine"} sub={`${c.up ?? 0} of ${total} sensors up`}>
             {groups.length === 0 ? <div className="text-sm text-muted">No sensors yet.</div> : groups.map((g) => (
-              <a key={g.name} href={g.stack ? `#/manage?stack=${encodeURIComponent(g.name)}` : "#/manage"} className="flex items-center gap-3 border-t border-line py-2.5 text-sm hover:bg-page" title={g.stack ? `Show the devices of stack ${g.name}` : "Show all devices"}>
+              <a key={g.name} href={g.stack ? `#/manage?stack=${encodeURIComponent(g.name)}` : "#/manage"} className="-mx-2 flex items-center gap-3 rounded-lg border-t border-line px-2 py-2.5 text-sm hover:bg-page" aria-label={g.stack ? `Show the devices of stack ${g.name}` : `Show all devices (${g.name})`}>
                 <span className="w-[140px] shrink-0 truncate font-semibold" title={g.name}>{g.name}</span>
                 <span className="h-2 flex-1 overflow-hidden rounded bg-line" role="img" aria-label={`${g.up} of ${g.total} up`}>
                   <span className={`block h-2 ${g.worst === "down" ? "bg-down-solid" : g.worst === "warning" ? "bg-warn-solid" : "bg-up-solid"}`} style={{ width: `${Math.round((g.up / g.total) * 100)}%` }} />

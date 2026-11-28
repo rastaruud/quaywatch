@@ -78,6 +78,8 @@ Behind a reverse proxy the proxy must forward WebSocket upgrades (nginx: see `de
 If it cannot connect, the page reloads every 10 s and shows a "data may be out of date" strip when nothing arrives for about 30 s.
 
 ### Name and look
+Name, tagline, accent colour and the retention times can also be changed in **Settings › General** (stored in the database; an empty field falls back to the compose value).
+
 All in `docker-compose.yml`, applied with `docker compose up -d` (no rebuild):
 
 | Setting | Effect |

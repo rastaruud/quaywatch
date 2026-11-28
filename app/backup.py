@@ -55,7 +55,7 @@ def export_config():
              for h in db.q("SELECT * FROM hosts ORDER BY id")]
     settings = {r["key"]: r["value"] for r in db.q("SELECT key, value FROM settings") if r["key"] in SETTING_KEYS or r["key"].startswith("warn_") or r["key"].startswith("crit_")}
     from . import main as _m  # noqa: F401  (limits live next to the app)
-    return {"format": FORMAT, "version": 1, "app": common.NAME, "app_version": common.VERSION, "exported": time.time(),
+    return {"format": FORMAT, "version": 1, "app": common.name(), "app_version": common.VERSION, "exported": time.time(),
             "note": "Secrets (passwords, tokens, keys, certificates, user accounts) are not part of this file.",
             "limits": _m.get_settings(), "settings": settings, "devices": out_devs, "notifications": notifs, "alert_rules": rules,
             "maintenance": maint, "hosts": hosts}
@@ -235,7 +235,7 @@ def register(app):
         audit("configuration exported", "", f"{len(data['devices'])} devices")
         stamp = time.strftime("%Y%m%d-%H%M")
         return Response(json.dumps(data, indent=1), media_type="application/json",
-                        headers={"Content-Disposition": f'attachment; filename="{common.NAME.lower()}-config-{stamp}.json"', "Cache-Control": "no-store"})
+                        headers={"Content-Disposition": f'attachment; filename="{common.name().lower()}-config-{stamp}.json"', "Cache-Control": "no-store"})
 
     async def import_(request: Request, dry: bool = False):
         raw = await request.body()
@@ -265,7 +265,7 @@ def register(app):
         audit("database backup downloaded", "", f"{len(blob)} bytes")
         stamp = time.strftime("%Y%m%d-%H%M")
         return Response(blob, media_type="application/octet-stream", headers={
-            "Content-Disposition": f'attachment; filename="{common.NAME.lower()}-{stamp}.db"', "Cache-Control": "no-store"})
+            "Content-Disposition": f'attachment; filename="{common.name().lower()}-{stamp}.db"', "Cache-Control": "no-store"})
 
     app.get("/api/config/export")(export)
     app.post("/api/config/import")(import_)

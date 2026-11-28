@@ -51,7 +51,7 @@ def values_for(ev, device, sensor):
         dur = f"{s // 3600}h {s % 3600 // 60}m" if s >= 3600 else f"{s // 60}m {s % 60}s"
     unit = (sensor or {}).get("unit") or ""
     val = (sensor or {}).get("value")
-    return {"name": common.NAME, "device": ev["device_name"], "sensor": ev["sensor_name"], "old": ev["old"], "new": ev["new"],
+    return {"name": common.name(), "device": ev["device_name"], "sensor": ev["sensor_name"], "old": ev["old"], "new": ev["new"],
             "STATE": ev["new"].upper(), "message": ev.get("message") or "", "time": _fmt_ts(ev["ts"]),
             "url": f"{base}/#/sensor/{ev['sensor_id']}" if base and ev.get("sensor_id") else "",
             "value": "" if val is None else f"{val:g} {unit}".strip(), "type": (sensor or {}).get("type", ""),
@@ -168,8 +168,8 @@ def build_digest(days, now=None):
     avail.sort()
     updates = [s for s in sens if s["type"] == "docker_image" and s["status"] == "warning"]
     period = "week" if days >= 7 else "day"
-    subject = f"[{common.NAME}] {'Weekly' if days >= 7 else 'Daily'} summary: {counts['down']} down, {counts['warning']} warning"
-    t = [f"{common.NAME} - summary of the last {period}", "", f"Now: {counts['up']} OK, {counts['warning']} warning, {counts['down']} down, {counts['unknown']} unknown", ""]
+    subject = f"[{common.name()}] {'Weekly' if days >= 7 else 'Daily'} summary: {counts['down']} down, {counts['warning']} warning"
+    t = [f"{common.name()} - summary of the last {period}", "", f"Now: {counts['up']} OK, {counts['warning']} warning, {counts['down']} down, {counts['unknown']} unknown", ""]
     if problems:
         t.append("Open problems:")
         t += [f"  - {s['dname']} / {s['name']}: {s['status'].upper()} - {s['message']}" for s in problems[:20]]
@@ -191,7 +191,7 @@ def build_digest(days, now=None):
     text = "\n".join(t).strip() + "\n"
     e = _html.escape
     rows = "".join(f"<tr><td>{e(s['dname'])} / {e(s['name'])}</td><td style='color:{'#c62828' if s['status'] == 'down' else '#b8860b'}'><b>{s['status'].upper()}</b></td><td>{e(s['message'])}</td></tr>" for s in problems[:20])
-    html = (f"<div style='font-family:system-ui,Segoe UI,sans-serif;font-size:14px'><h2 style='margin:0 0 8px'>{e(common.NAME)} – last {period}</h2>"
+    html = (f"<div style='font-family:system-ui,Segoe UI,sans-serif;font-size:14px'><h2 style='margin:0 0 8px'>{e(common.name())} – last {period}</h2>"
             f"<p><b style='color:#2e7d32'>{counts['up']} OK</b> · <b style='color:#b8860b'>{counts['warning']} warning</b> · <b style='color:#c62828'>{counts['down']} down</b> · {counts['unknown']} unknown</p>"
             + (f"<h3>Open problems</h3><table cellpadding='4' style='border-collapse:collapse'>{rows}</table>" if problems else "<p>No open problems.</p>")
             + ("<h3>Most incidents</h3><ul>" + "".join(f"<li>{e(r['device_name'])} / {e(r['sensor_name'])}: {r['n']}×</li>" for r in inc) + "</ul>" if inc else "")
@@ -354,7 +354,7 @@ async def test_smtp(b: TestMailIn):
     except (ValueError, AssertionError):
         raise HTTPException(400, "enter the address that should receive the test")
     try:
-        await asyncio.to_thread(mailer.send_mail, rec, mailer.sample_subject(), f"This is a test mail from {common.NAME}.\nIf you can read this, the mail server settings work.\n")
+        await asyncio.to_thread(mailer.send_mail, rec, mailer.sample_subject(), f"This is a test mail from {common.name()}.\nIf you can read this, the mail server settings work.\n")
     except Exception as e:
         raise HTTPException(502, f"sending failed: {e}")
     return {"ok": True}

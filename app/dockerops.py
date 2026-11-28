@@ -205,7 +205,7 @@ def _update_container(ref, settle, wait):
     if not host:
         try:
             if old.id.startswith(socket.gethostname()):
-                raise UpdateError(f"{common.NAME} cannot update the container it runs in")
+                raise UpdateError(f"{common.name()} cannot update the container it runs in")
         except AttributeError:
             pass
     image_ref = (old.attrs.get("Config") or {}).get("Image", "")

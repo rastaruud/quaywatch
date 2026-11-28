@@ -3,9 +3,9 @@ import os
 import time
 
 from . import db
+from . import common
 from .common import kv_get, kv_set
 
-HISTORY_DAYS = float(os.environ.get("DOCKMON_HISTORY_DAYS", "365"))     # how long hourly averages are kept
 
 AVAIL_TYPES = ("docker_status", "agent_status", "ping", "http", "port")
 _cache = (0.0, {})
@@ -79,7 +79,7 @@ def rollup(now, retention_days):
          "MAX(CASE status WHEN 'down' THEN 2 WHEN 'warning' THEN 1 ELSE 0 END), COUNT(*) "
          "FROM readings WHERE ts>=? AND ts<? GROUP BY sensor_id, CAST(ts/3600 AS INTEGER)", (last, upto))
     kv_set("rollup_upto", upto)
-    db.x("DELETE FROM readings_hourly WHERE ts<?", (now - HISTORY_DAYS * 86400,))
+    db.x("DELETE FROM readings_hourly WHERE ts<?", (now - common.history_days() * 86400,))
     return 1
 
 

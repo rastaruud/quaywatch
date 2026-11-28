@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ChangeEvent } from "react";
 import { useUpdate } from "../../hooks";
 import { api } from "../../api";
 import type { Overview } from "../../types";
@@ -22,7 +22,8 @@ function Limits({ set, data, notify, onSaved }: { set: Record<string, number>; d
   const scan = async () => { try { await api("/api/discover", "POST"); notify("Docker scanned", "ok"); } catch (e) { notify(errText(e), "err"); } };
   return (
     <div className="flex flex-col gap-4">
-      <Intro>Limits for the host dials, Docker discovery and information about this installation.</Intro>
+      <Intro>Name and look, data retention, limits for the host dials, Docker discovery and information about this installation.</Intro>
+      <Identity notify={notify} />
       <div className="grid gap-4 lg:grid-cols-2">
         <Section id="dials" title="Dial limits">
           <Hint>Percent. The dial turns yellow at the warning limit and red at the down limit. Load is compared against your core count. The warning limit must be below the down limit.</Hint>
@@ -35,7 +36,7 @@ function Limits({ set, data, notify, onSaved }: { set: Record<string, number>; d
           <Section id="about" title="About">
             <dl className="m-0 grid grid-cols-[110px_1fr] gap-y-1 text-sm"><dt className="font-semibold">Name</dt><dd className="m-0">{data.name}</dd><dt className="font-semibold">Version</dt><dd className="m-0">{data.version}</dd><dt className="font-semibold">Server time zone</dt><dd className="m-0">{data.tz ?? "?"}</dd></dl>
             <UpdateRow notify={notify} />
-            <Hint>The display name comes from the <code>NAME</code> environment variable (docker-compose.yml).</Hint>
+            <Hint>Name, look and retention can be changed above. Whatever is empty there falls back to the value in docker-compose.yml.</Hint>
           </Section>
         </div>
       </div>
@@ -62,5 +63,48 @@ function UpdateRow({ notify }: { notify: Notify }) {
       {info.newer ? <a className="text-accent underline" href={info.url} target="_blank" rel="noopener noreferrer">What is new</a> : null}
       <Btn disabled={busy} onClick={() => void run()}>Check now</Btn>
     </div>
+  );
+}
+
+interface GeneralInfo {
+  name: string; tagline: string; accent: string; retention_days: string; history_days: string;
+  defaults: { name: string; tagline: string; accent: string; retention_days: number; history_days: number };
+}
+
+function Identity({ notify }: { notify: Notify }) {
+  const { data, error } = useLoad<GeneralInfo>("/api/general");
+  if (!data) return <Loading error={error} />;
+  return <IdentityForm info={data} notify={notify} />;
+}
+
+function IdentityForm({ info, notify }: { info: GeneralInfo; notify: Notify }) {
+  const [f, setF] = useState({ name: info.name, tagline: info.tagline, accent: info.accent, retention_days: info.retention_days, history_days: info.history_days });
+  const [busy, setBusy] = useState(false);
+  const d = info.defaults;
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api("/api/general", "PUT", f);
+      notify("Saved", "ok");
+      window.setTimeout(() => window.location.reload(), 600);       // the name and colour are read once at start
+    } catch (e) { notify(errText(e), "err"); setBusy(false); }
+  };
+  const colour = /^#[0-9a-fA-F]{6}$/.test(f.accent) ? f.accent : d.accent || "#1B7F92";
+  return (
+    <Section id="identity" title="Name, look and data retention">
+      <Hint>Leave a field empty to use the value from docker-compose.yml (shown as placeholder).</Hint>
+      <div className="grid gap-3 md:grid-cols-2">
+        <Field label="Name" value={f.name} placeholder={d.name} onChange={(v) => setF({ ...f, name: v })} hint="Shown in the header, the browser tab, e-mails and notifications." />
+        <Field label="Tagline" value={f.tagline} placeholder={d.tagline} onChange={(v) => setF({ ...f, tagline: v })} hint="Line under the name on the sign-in page." />
+        <div className="flex items-end gap-3">
+          <div className="flex-1"><Field label="Accent colour" value={f.accent} placeholder={d.accent || "#1B7F92"} onChange={(v) => setF({ ...f, accent: v })} hint="Six-digit hex like #2A9DB0. Choose a fairly dark colour so text stays readable." /></div>
+          <input type="color" aria-label="Pick the accent colour" value={colour} onChange={(e: ChangeEvent<HTMLInputElement>) => setF({ ...f, accent: e.target.value.toUpperCase() })} className="mb-6 h-10 w-12 cursor-pointer rounded border border-line bg-panel p-1" />
+        </div>
+        <div className="hidden md:block" />
+        <Field label="Keep readings (days)" type="number" min={1} max={3650} value={f.retention_days} placeholder={String(d.retention_days)} onChange={(v) => setF({ ...f, retention_days: v })} hint="Raw measurements for the short graphs." />
+        <Field label="Keep long-term history (days)" type="number" min={7} max={3650} value={f.history_days} placeholder={String(d.history_days)} onChange={(v) => setF({ ...f, history_days: v })} hint="Hourly averages for the 30-day and longer graphs." />
+      </div>
+      <div><Btn kind="primary" disabled={busy} onClick={() => void save()}>Save</Btn></div>
+    </Section>
   );
 }

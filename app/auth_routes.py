@@ -297,7 +297,7 @@ async def mfa_setup(body: ReauthIn, request: Request):
         raise HTTPException(400, "Two-factor authentication is already on")
     await _need_password(u, body.password)
     secret = auth.totp_begin(u["id"])
-    uri = totp.uri(secret, u["username"], common.NAME)
+    uri = totp.uri(secret, u["username"], common.name())
     return {"secret": " ".join(secret[i:i + 4] for i in range(0, len(secret), 4)), "uri": uri, "qr_svg": qr.svg(uri)}
 
 

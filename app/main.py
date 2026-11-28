@@ -26,7 +26,6 @@ from .auth_routes import guard, login, login_mfa, logout, login_page, LoginIn, p
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(os.path.dirname(HERE), "static")
 
-RETENTION_DAYS = float(os.environ.get("DOCKMON_RETENTION_DAYS", "30"))
 AUTODISCOVER = os.environ.get("DOCKMON_AUTODISCOVER", "1") not in ("0", "false", "no")
 EXCLUDE = {s.strip() for s in os.environ.get("DOCKMON_EXCLUDE", "").split(",") if s.strip()}
 IMAGE_CHECK = os.environ.get("DOCKMON_IMAGE_CHECK", "1") not in ("0", "false", "no")
@@ -249,13 +248,13 @@ async def scheduler():
                 spawn(dockerops.run_scheduled(_notify_info, _after_action))
             if now - last_purge > 3600:
                 last_purge = now
-                cutoff = now - RETENTION_DAYS * 86400
+                cutoff = now - common.retention_days() * 86400
                 try:
-                    stats.rollup(now, RETENTION_DAYS)
+                    stats.rollup(now, common.retention_days())
                 except Exception as e:
                     print(f"[history] rollup failed: {e}", flush=True)
                 db.x("DELETE FROM readings WHERE ts < ?", (cutoff,))
-                db.x("DELETE FROM events WHERE ts < ?", (now - max(RETENTION_DAYS, 90) * 86400,))
+                db.x("DELETE FROM events WHERE ts < ?", (now - max(common.retention_days(), 90) * 86400,))
                 db.x("DELETE FROM sessions WHERE expires < ?", (now,))
                 db.x("DELETE FROM audit WHERE ts < ?", (now - 180 * 86400,))
                 maint.purge_expired()
@@ -273,6 +272,7 @@ async def scheduler():
 @asynccontextmanager
 async def lifespan(app):
     db.init()
+    notify.NAME = common.name()
     if auth.AUTH_USER and not (auth.AUTH_PASS or auth.AUTH_PASS_HASH):
         print("[auth] USER is set but neither PASS nor PASS_HASH - nobody can sign in!", flush=True)
     auth.ensure_env_user()
@@ -461,7 +461,7 @@ async def health():
 
 @app.get("/api/brand")
 async def brand():
-    return {"name": NAME, "tagline": TAGLINE, "accent": ACCENT, "logo": _logo_url(), "version": VERSION, "sso": oidc.public_info(), "passkeys": passkeys.AVAILABLE}
+    return {"name": common.name(), "tagline": common.tagline(), "accent": common.accent(), "logo": _logo_url(), "version": VERSION, "sso": oidc.public_info(), "passkeys": passkeys.AVAILABLE}
 
 
 @app.get("/api/update")
@@ -579,7 +579,7 @@ async def overview():
             d["agent"] = {"id": a["id"], "last_seen": a["last_seen"], "hostname": rep_.get("hostname"),
                           "os": rep_.get("os"), "version": rep_.get("agent_version"), "cores": rep_.get("cores")}
     return {"counts": counts, "devices": devs, "time": time.time(), "readonly": READONLY, "version": VERSION,
-            "auth": auth.auth_enabled(), "user": _ctx.get()[0], "role": common.role_ctx.get(), "name": NAME, "tagline": TAGLINE, "accent": ACCENT, "logo": _logo_url(),
+            "auth": auth.auth_enabled(), "user": _ctx.get()[0], "role": common.role_ctx.get(), "name": common.name(), "tagline": common.tagline(), "accent": common.accent(), "logo": _logo_url(),
             "tz": time.strftime("%Z (UTC%z)"), "server_time": time.strftime("%H:%M"),
             "types": {k: {"label": v[0], "unit": v[1], "manual": v[2], "low": k in sensors.LOWER_IS_WORSE}
                       for k, v in sensors.SENSOR_TYPES.items()}}
@@ -782,7 +782,7 @@ async def history(sid: int, range: str = "1h"):
     span = RANGES[range]
     now = time.time()
     bucket = max(1, span // 240)
-    if span > RETENTION_DAYS * 86400:          # older than the raw readings: hourly averages + the recent raw part
+    if span > common.retention_days() * 86400:          # older than the raw readings: hourly averages + the recent raw part
         return {"range": range, "from": now - span, "to": now, "bucket": bucket, "points": stats.history_points(sid, span, now, bucket)}
     rows = db.q(
         "SELECT CAST(ts/? AS INTEGER)*? AS t, AVG(value) AS v, MAX(value) AS vmax, AVG(value2) AS v2, "
@@ -845,7 +845,7 @@ def _container_do(name, action):
     host, cname = sensors.split_ref(name)
     c = sensors.docker_action_client(host).containers.get(cname)
     if action != "start" and not host and _own_container(c):
-        raise PermissionError(f"{NAME} cannot stop or restart itself from its own UI")
+        raise PermissionError(f"{common.name()} cannot stop or restart itself from its own UI")
     if action == "start":
         c.start()
     elif action == "stop":
@@ -863,11 +863,11 @@ def _after_action(name, action):
         # you did this on purpose: no alerts and no auto-restart while it is stopped / restarting
         maint.unmute_auto(dev["id"])
         if action == "stop":
-            maint.mute(dev["id"], 30 * 86400, f"Stopped via {NAME}")
+            maint.mute(dev["id"], 30 * 86400, f"Stopped via {common.name()}")
         elif action == "restart":
-            maint.mute(dev["id"], 120, f"Restarting via {NAME}")
+            maint.mute(dev["id"], 120, f"Restarting via {common.name()}")
         elif action == "update":
-            maint.mute(dev["id"], 300, f"Updating via {NAME}")
+            maint.mute(dev["id"], 300, f"Updating via {common.name()}")
     sensors._stats_cache.pop(name, None)
     audit("container " + action, name)
 
@@ -1112,6 +1112,52 @@ def get_settings():
     return out
 
 
+@app.get("/api/general")
+async def read_general():
+    """Name, look and retention: what is stored in the database, and what docker-compose.yml would give."""
+    return {"name": common.kv_get("ui_name"), "tagline": common.kv_get("ui_tagline"), "accent": common.kv_get("ui_accent"),
+            "retention_days": common.kv_get("ui_retention_days"), "history_days": common.kv_get("ui_history_days"),
+            "defaults": {"name": common.NAME, "tagline": common.TAGLINE, "accent": common.ACCENT,
+                         "retention_days": common._days("-", "RETENTION_DAYS", 30), "history_days": common._days("-", "HISTORY_DAYS", 365)},
+            "in_use": {"name": common.name(), "tagline": common.tagline(), "accent": common.accent(),
+                       "retention_days": common.retention_days(), "history_days": common.history_days()}}
+
+
+@app.put("/api/general")
+async def write_general(body: dict):
+    """Empty text = remove the override (docker-compose.yml applies again)."""
+    out = {}
+    for k in ("name", "tagline", "accent", "retention_days", "history_days"):
+        if k not in body:
+            continue
+        v = str(body[k] if body[k] is not None else "").strip()
+        if k == "name":
+            if v and common.clean_name(v) != v:
+                raise HTTPException(400, "the name may only contain letters, digits, spaces and . + - (max. 30)")
+        elif k == "tagline":
+            if v and common.clean_tagline(v) != v:
+                raise HTTPException(400, "the tagline may not contain quotes or < > (max. 80 characters)")
+        elif k == "accent":
+            if v and not common.clean_accent(v):
+                raise HTTPException(400, "the accent colour must look like #2A9DB0")
+        else:
+            if v:
+                try:
+                    n = float(v)
+                except ValueError:
+                    raise HTTPException(400, f"{k.replace('_', ' ')} must be a number")
+                lo, hi = (1, 3650) if k == "retention_days" else (7, 3650)
+                if not lo <= n <= hi:
+                    raise HTTPException(400, f"{k.replace('_', ' ')} must be between {lo} and {hi} days")
+                v = str(int(n)) if n == int(n) else str(n)
+        out[k] = v
+    for k, v in out.items():
+        common.kv_set("ui_" + k, v)
+    notify.NAME = common.name()
+    audit("settings changed", "general", ", ".join(out))
+    return await read_general()
+
+
 @app.get("/api/settings")
 async def read_settings():
     return get_settings()
@@ -1350,7 +1396,7 @@ async def test_notif(nid: int):
     n = db.one("SELECT * FROM notifications WHERE id=?", (nid,))
     if not n:
         raise HTTPException(404, "notification not found")
-    ev = {"ts": time.time(), "sensor_id": 0, "device_name": NAME, "sensor_name": "Test",
+    ev = {"ts": time.time(), "sensor_id": 0, "device_name": common.name(), "sensor_name": "Test",
           "old": "up", "new": "down", "message": "This is a test notification."}
     try:
         await notify.send(db.parse_cfg(n), ev)
@@ -1369,7 +1415,7 @@ async def index():
     if not os.path.isfile(page):          # the image was built without the interface (web/dist is missing)
         return HTMLResponse("<h1>The interface is missing</h1><p>Rebuild the image: docker compose build --no-cache</p>", status_code=503)
     with open(page, encoding="utf-8") as f:
-        html = f.read().replace("{{NAME}}", NAME)
+        html = f.read().replace("{{NAME}}", common.name())
     return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
 
@@ -1380,7 +1426,7 @@ async def favicon_ico():
 
 @app.get("/manifest.webmanifest")
 async def manifest():
-    body = {"name": NAME, "short_name": NAME, "description": f"{NAME} - {TAGLINE}", "start_url": "/",
+    body = {"name": common.name(), "short_name": common.name(), "description": f"{common.name()} - {common.tagline()}", "start_url": "/",
             "scope": "/", "display": "standalone", "background_color": "#0f1319", "theme_color": "#0f1319",
             "icons": [{"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
                       {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png"},
@@ -1426,9 +1472,9 @@ async def static_file(fn: str):
     if full.endswith((".js", ".html")):
         mt = os.path.getmtime(full)
         hit = _tpl_cache.get(full)
-        if not hit or hit[0] != mt or hit[2] != NAME:
+        if not hit or hit[0] != mt or hit[2] != common.name():
             with open(full, encoding="utf-8") as f:
-                hit = (mt, f.read().replace("{{NAME}}", NAME), NAME)
+                hit = (mt, f.read().replace("{{NAME}}", common.name()), common.name())
             _tpl_cache[full] = hit
         return Response(hit[1], media_type="text/javascript" if full.endswith(".js") else "text/html", headers={"Cache-Control": "no-cache"})
     return FileResponse(full, headers={"Cache-Control": "no-cache"})

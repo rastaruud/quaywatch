@@ -36,6 +36,56 @@ def env(key, default=""):
 NAME = (re.sub(r"[^\w .+-]", "", env("NAME", "Quaywatch")).strip() or "Quaywatch")[:30]
 TAGLINE = re.sub(r"[<>\"'`]", "", env("TAGLINE", "Monitoring for your servers, containers and network")).strip()[:80]
 ACCENT = env("ACCENT") if re.fullmatch(r"#[0-9a-fA-F]{6}", env("ACCENT")) else ""          # e.g. #2A9DB0
+
+
+# --- the same values, changeable in Settings > General (stored in the database; empty = use docker-compose.yml) ---
+def clean_name(v):
+    return (re.sub(r"[^\w .+-]", "", v or "").strip())[:30]
+
+
+def clean_tagline(v):
+    return re.sub(r"[<>\"'`]", "", v or "").strip()[:80]
+
+
+def clean_accent(v):
+    return v if re.fullmatch(r"#[0-9a-fA-F]{6}", v or "") else ""
+
+
+def name():
+    return clean_name(kv_get("ui_name")) or NAME
+
+
+def tagline():
+    return clean_tagline(kv_get("ui_tagline")) or TAGLINE
+
+
+def accent():
+    return clean_accent(kv_get("ui_accent")) or ACCENT
+
+
+def _days(key, env_key, default):
+    try:
+        v = float(kv_get(key))
+        if v > 0:
+            return v
+    except ValueError:
+        pass
+    try:
+        return float(env(env_key, str(default)))
+    except ValueError:
+        return float(default)
+
+
+def retention_days():
+    """How long raw readings are kept (days)."""
+    return _days("ui_retention_days", "RETENTION_DAYS", 30)
+
+
+def history_days():
+    """How long the hourly averages for the long graphs are kept (days)."""
+    return _days("ui_history_days", "HISTORY_DAYS", 365)
+
+
 _logo = env("LOGO_URL").strip()
 LOGO_URL = _logo if re.fullmatch(r"(/[\w./-]*|https://[\w./:%?=&~+-]+)", _logo) and ".." not in _logo else ""
 BRANDING_DIR = env("BRANDING_DIR", "/branding")   # optional folder: put logo.svg / favicon.svg / icon-192.png ... here to replace the built-in ones

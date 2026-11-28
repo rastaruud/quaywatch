@@ -107,7 +107,7 @@ def ensure_ssh_key():
     if not os.path.exists(key):
         if not shutil.which("ssh-keygen"):
             raise HTTPException(500, "ssh-keygen is not installed in this container (the image needs the openssh-client package)")
-        r = subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"{common.NAME.lower()}@{os.uname().nodename}", "-f", key],
+        r = subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"{common.name().lower()}@{os.uname().nodename}", "-f", key],
                            capture_output=True, text=True, timeout=30)
         if r.returncode != 0:
             raise HTTPException(500, "could not create the SSH key: " + r.stderr.strip()[:200])
