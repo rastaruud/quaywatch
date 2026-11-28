@@ -1,0 +1,33 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Colours are CSS variables (r g b) so light, dark and QW_ACCENT all work with one set of classes. */
+:root {
+  --page: 244 247 249; --panel: 255 255 255; --line: 221 229 234; --ink: 15 42 56; --muted: 91 111 123;
+  --accent: 27 127 146; --nav: 15 59 82; --navink: 214 230 236;
+  --down-fg: 142 27 22;  --down-bg: 253 236 234; --down-line: 240 180 174; --down-solid: 179 38 30;
+  --warn-fg: 122 72 0;   --warn-bg: 255 244 219; --warn-line: 235 203 134; --warn-solid: 178 106 0;
+  --up-fg: 30 107 62;    --up-bg: 230 244 234;   --up-line: 181 220 194;   --up-solid: 30 123 70;
+  --paused-fg: 47 79 148; --paused-bg: 232 238 251; --paused-line: 188 203 236; --paused-solid: 59 91 169;
+  --update-fg: 85 56 154; --update-bg: 239 233 251; --update-line: 207 194 238; --update-solid: 111 78 190;
+}
+.dark {
+  --page: 11 20 27; --panel: 16 29 38; --line: 34 54 69; --ink: 228 238 242; --muted: 143 166 178;
+  --accent: 92 198 216; --nav: 8 16 26; --navink: 169 189 199;
+  --down-fg: 255 138 138;  --down-bg: 62 24 28;  --down-line: 120 44 48;  --down-solid: 255 107 107;
+  --warn-fg: 245 184 61;   --warn-bg: 56 42 14;  --warn-line: 112 84 24;  --warn-solid: 245 184 61;
+  --up-fg: 127 224 168;    --up-bg: 16 48 31;    --up-line: 30 90 56;     --up-solid: 61 220 151;
+  --paused-fg: 140 170 240; --paused-bg: 22 34 60; --paused-line: 44 66 110; --paused-solid: 120 150 230;
+  --update-fg: 183 156 255; --update-bg: 40 30 70; --update-line: 84 66 140; --update-solid: 183 156 255;
+}
+
+html, body, #root { height: 100%; }
+body { @apply bg-page text-ink font-sans antialiased; margin: 0; }
+:focus-visible { outline: 3px solid rgb(var(--accent)); outline-offset: 2px; }
+
+@layer components {
+  .btn { @apply inline-flex min-h-[36px] items-center justify-center gap-2 rounded-lg border border-line bg-panel px-3.5 py-2 text-[13px] font-semibold text-ink hover:border-accent disabled:cursor-not-allowed disabled:opacity-50; }
+  .card { @apply rounded-xl border border-line bg-panel; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

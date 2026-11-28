@@ -1,0 +1,178 @@
+# Quaywatch
+
+A self-hosted monitor for Docker containers, hosts and services, inspired by PRTG: it tells you **what needs attention first**, updates live, and works well on a phone.
+One container, SQLite inside, no external database.
+
+<p align="center">
+  <img src="docs/screenshots/overview-dark.png" alt="Overview (dark)" width="49%">
+  <img src="docs/screenshots/overview-light.png" alt="Overview (light)" width="49%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/sensor-light.png" alt="Sensor with history graph" width="49%">
+  <img src="docs/screenshots/phone-overview.png" alt="Phone layout" width="22%">
+</p>
+
+## Features
+
+**Monitoring**
+- **Auto-discovery** of Docker containers with Status, CPU, memory, network and *Image update* sensors; Compose stacks are grouped. Container start, stop and die events are picked up quickly through the Docker event stream.
+- **Sensors you add yourself**: Ping, web page (status code, keyword, TLS), TCP port, SSL certificate expiry and **Heartbeat** (a cron job calls a URL; you are alerted when it stops).
+- **States** Up / Warning / Down / Paused / Unknown, restart-loop detection, uptime in percent, history from 1 hour to 365 days.
+- **Agents** for Synology, Linux and Windows: uptime, CPU, memory, every volume, users, network, RAID, SMART, temperatures, UPS, failed services. Agents push out to Quaywatch, so the machine needs no open port.
+- **Several Docker hosts** (TCP+TLS or SSH) in one instance, with disk usage and prune.
+
+**Operations**
+- **Overview** that leads with what is wrong: the most urgent problem on top with Acknowledge, Restart or Update right there, state chips (Down, Warning, Up, Paused, Updates) that open a list, stacks and recent changes.
+- **Device and sensor pages**: start, stop, restart, **update with rollback** (also scheduled), run a command in a container (admins, off by default), logs, mute, add and edit devices and sensors, history graph with time ranges.
+- **Logs** page with live update and search across all containers. **Events** page with an audit trail. **Manage** page with tables and bulk actions. **Wall** page for a screen on the wall.
+- Auto-restart, maintenance windows, mute, acknowledge, dependencies (alerts of a device are muted while the device it depends on is down), tags, public status page.
+
+**Users, security, integration**
+- Users and roles (viewer, operator, admin), **passkeys**, **2FA** (TOTP with recovery codes, can be made mandatory), **single sign-on** (OIDC / OAuth2: Keycloak, Authentik, Authelia, Entra, Google, GitHub), sessions, IP allow-list, API keys.
+- **Notifications**: e-mail with alert rules and a weekly digest, webhook, Discord, Telegram, ntfy, Gotify, Pushover; inbound webhook triggers.
+- **TLS 1.3**, ready-made nginx, Nginx Proxy Manager and Traefik configs in `deploy/`, optional mutual TLS for agents.
+- Public status page (`/status`), configuration export and import, database backup, Prometheus `/metrics`.
+- Light and dark theme (follows your system), installable on a phone, phone layout.
+
+## Quick start
+
+The image is built for **amd64** and **arm64** and published at `ghcr.io/rastaruud/quaywatch` (`latest`, version tags such as `1.2.3` and `sha-<commit>`).
+
+```bash
+mkdir quaywatch && cd quaywatch
+curl -O https://raw.githubusercontent.com/rastaruud/quaywatch/main/docker-compose.yml
+# edit USER, PASS and TZ in docker-compose.yml, then:
+docker compose up -d
+# open http://<host>:8080
+```
+
+If port 8080 is already in use, change the left number in `ports:` (for example `"8077:8080"`).
+
+### Portainer
+1. **Stacks › Add stack**, name it `quaywatch`, build method **Web editor**.
+2. Paste the contents of [`docker-compose.yml`](docker-compose.yml). Change `USER`, `PASS` and `TZ` (or add them under **Environment variables**).
+3. **Deploy the stack.** Portainer pulls the image from GitHub, no build needed on your server.
+4. **Update later:** open the stack, click **Pull and redeploy** (or switch on *Re-pull image*), then **Update the stack**.
+
+The package must be public for Portainer to pull it without a login: on GitHub open your profile › **Packages › quaywatch › Package settings › Change visibility › Public** (once, after the first build).
+
+Your data lives in the `quaywatch-data` volume, so it survives updates.
+
+### First steps
+1. Sign in with the `USER` and `PASS` from the compose file. Then, under **Settings › Users**, create your own admin account, set up 2FA or a passkey under **My account**, and remove `USER` and `PASS` from the compose file.
+2. Your containers appear on their own.
+3. Add something outside Docker: **Manage › Add device**, then **＋ Sensor** on its page (for example a Ping for your router, a web page check for a service as users reach it, an SSL certificate check, or a Heartbeat for a backup job).
+4. Install the agent on a NAS or server: **Agents** page (see below).
+5. Set up notifications under **Settings › Notifications** and **Settings › Mail**.
+
+## Publishing your own image
+The repository contains a GitHub Actions workflow (`.github/workflows/docker.yml`). Every push to `main` builds the image and publishes it to GitHub Container Registry; a tag such as `v1.2.3` also publishes `1.2.3`, `1.2` and `latest`. Nothing to configure beyond the repository itself.
+
+## Setup details
+### Live updates
+The page opens a WebSocket (`/ws`) and reloads the overview when the server says something changed (state changes within about a second, plain value updates every 5 s).
+Behind a reverse proxy the proxy must forward WebSocket upgrades (nginx: see `deploy/nginx`, Nginx Proxy Manager: switch **Websockets Support** on, Traefik: automatic).
+If it cannot connect, the page reloads every 10 s and shows a "data may be out of date" strip when nothing arrives for about 30 s.
+
+### Name and look
+All in `docker-compose.yml`, applied with `docker compose up -d` (no rebuild):
+
+| Setting | Effect |
+|---|---|
+| `NAME` | Header, login page, browser tab, PWA name, e-mail subjects, notifications (max. 30 characters) |
+| `TAGLINE` | Line under the name on the login page |
+| `ACCENT` | Accent colour, 6-digit hex such as `#2A9DB0` |
+| `LOGO_URL` | Logo in header and login page (`/path` or `https://…`) |
+
+Own icons: mount a folder (`- ./branding:/branding:ro`) with any of `logo.svg`, `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`; they replace the built-in ones.
+Settings are written without a prefix in docker-compose.yml (`NAME`, `USER`, `PASS`, `EXCLUDE` ...). The older `DOCKMON_*` spelling still works. `PORT` and `HOST` are the exception: they stay `DOCKMON_PORT` and `DOCKMON_HOST`.
+
+### Password hash instead of a plain password
+```bash
+docker run --rm -it ghcr.io/rastaruud/quaywatch python -m app.passhash          # asks for the password, prints the hash
+# docker-compose.yml:   PASS_HASH: 'pbkdf2_sha256$240000$...'     (single quotes, remove PASS)
+```
+
+### Prometheus / Grafana
+Settings › API keys › Create key, then in `prometheus.yml`:
+```yaml
+scrape_configs:
+  - job_name: quaywatch
+    metrics_path: /metrics
+    authorization: { credentials: dmk_xxxxxxxx }
+    static_configs: [{ targets: ['quaywatch.example:8080'] }]
+```
+Metrics: `quaywatch_sensor_status{device,sensor,type}` (0 up, 1 warning, 2 down, 3 paused, 4 unknown), `quaywatch_sensor_value{…}`, `quaywatch_sensors{status}`, `quaywatch_host_*`.
+
+## Agents (Synology NAS, Linux, Windows)
+See `agent/README.md`. **Agents** page → *Download* gives a ready-to-run `install-agent.sh` (Linux/Synology, root) or `install-agent.ps1`
+(Windows service, Administrator, PowerShell 5.1 and 7) with the address, port and token built in.
+
+## Configuration (environment variables)
+| Variable | Default | Meaning |
+|---|---|---|
+| `NAME` | `Quaywatch` | Display name (header, login page, e-mails, wall screen) |
+| `USER` / `PASS` | empty | Login for the UI. Set these. Scripts may still send HTTP Basic credentials to `/api`. |
+| `PASS_HASH` | empty | PBKDF2 hash (see above); used instead of `PASS` |
+| `SESSION_HOURS` | `12` | Login lifetime; "Keep me signed in" lasts 30 days |
+| `TZ` | UTC | Time zone for weekly maintenance windows |
+| `DB` | `/data/quaywatch.db` | SQLite path |
+| `RETENTION_DAYS` | `30` | History retention (also the longest uptime % period) |
+| `AUTODISCOVER` | `1` | Scan Docker every 30 s for new containers |
+| `IMAGE_CHECK` | `1` | Create "Image update" sensors automatically |
+| `EXCLUDE` | empty | Comma-separated container names to ignore |
+| `FAIL_RETRIES` | `2` | Consecutive failed checks before Down |
+| `READONLY` | `0` | `1` = hide/disable container start, stop, restart (and auto-restart) |
+| `HISTORY_DAYS` | `365` | Hourly roll-up retention (long-range graphs) |
+| `EXEC` | `0` | `1` = allow the container shell (admins only) |
+| `TRUSTED_PROXIES` | private ranges | Proxies whose `X-Forwarded-For` / `X-SSL-Client-Verify` are believed |
+| `AGENT_MTLS` | `0` | `1` = agent reports need a verified client certificate (from the proxy) |
+| `MAIL_MAX_PER_HOUR` | `120` | Rate limit for alert e-mails |
+| `HOST` / `PORT` | `0.0.0.0` / `8080` | Listen address for `python -m app.serve` |
+| `TLS_CERT` / `TLS_KEY` | empty | Serve HTTPS directly (`python -m app.serve`), TLS 1.3 by default |
+| `TLS_MIN` / `TLS_CLIENT_CA` | `1.3` / empty | Minimum TLS version; CA for mandatory client certificates |
+| `DOCKER_HOST` | unix socket | Use e.g. `tcp://host:2375` to monitor a remote engine |
+
+## Roles
+| Role | May |
+|---|---|
+| viewer | look at everything except logs; no actions |
+| operator | + logs, Manage page, start/stop/restart, pause/resume/check, acknowledge, mute, discover |
+| admin | + create/edit/delete, Agents, Settings (users, mail, security, SSO, keys, hooks, backup), hosts, exec |
+
+The first admin comes from `USER` / `PASS`; more users: Settings › Users.
+
+## Passkeys
+Account page → *Passkeys* → *Add a passkey* (asks for your password once). Then the login page offers **Sign in with a passkey** - no user name, no password, no code.
+* Needs **HTTPS** (your Traefik address) or `localhost`; a passkey only works on the exact host name it was created on. Behind a proxy set the public URL (Settings › SSO) if Quaywatch does not see the right host name.
+* Supports ES256 and RS256 keys (Touch ID, Windows Hello, Android, iCloud Keychain, 1Password/Bitwarden, YubiKey ...). Attestation is not requested.
+* A passkey is always unlocked with fingerprint/face/PIN, so signing in with one skips the one-time code and satisfies "require MFA".
+* Admins can remove a user's passkeys (Settings › Users › ⋯). Needs the `cryptography` package (in `requirements.txt`).
+
+## TLS / SSO / proxies
+`docs/tls.md` (HTTPS with TLS 1.3, SSH inside TLS 1.3, remote hosts) and `deploy/` (nginx, Nginx Proxy Manager, Traefik).
+`sh tools/make-certs.sh --help` creates a private CA, server and client certificates.
+
+## Good to know
+- **Auto-restart and `docker stop`:** a stop done through Quaywatch is respected. A stop from the command line (exit code 137/143) looks like a crash and *will* be restarted after the delay – mute the device or use a maintenance window first. A clean exit (code 0) is never restarted.
+- **Alerts during maintenance** are suppressed; a problem that starts *and stays* during a window is not announced afterwards (the event log shows it, marked `[maintenance]`).
+- **Updates:** the old container is renamed `<name>-qw-old` only while the update runs (so it can be put back if the new one fails), is hidden from the device list, and is deleted once the new one is up and healthy. After a crash/restart of Quaywatch an automatic sweep (every 2 min) deletes a leftover or, if the new container is missing, gives the old one its name back. Volumes are never deleted; the old *image* stays until you prune it (Manage › Hosts › disk usage).
+- **Image update** needs the Docker host to reach the registry. Locally built images and images pinned by digest show “n/a”. Docker Hub rate limits can show “could not check the registry” temporarily.
+- **Uptime %** is the share of checks that were not *down*; it covers only the history that exists.
+
+## Security notes
+- Access to `/var/run/docker.sock` is effectively root on the host, even when mounted `:ro`.
+  Consider a socket proxy (e.g. `tecnativa/docker-socket-proxy` with `CONTAINERS=1`, `IMAGES=1`; for start/stop/restart also `POST=1`, `ALLOW_START=1`, `ALLOW_STOP=1`, `ALLOW_RESTART=1`) in front of it.
+- Login: 5 wrong attempts from one address lock it for 60 s; sessions are stored hashed in the database; cross-site write requests are rejected. Put it behind HTTPS (e.g. Traefik) so the password is not sent in clear text.
+- API keys are read-only and stored hashed (optional expiry / IP allow-list); agent tokens only allow sending reports.
+- Anyone who can open the UI can stop containers: keep `USER` + password set (or `READONLY=1`).
+- Generic installer files under `/agent/` are public (no secrets); the downloads with your token baked in need an admin login.
+- HTTP/ping/port/SSL sensors make requests to whatever you configure; keep the UI behind auth and ideally behind HTTPS.
+
+## Not (yet) like PRTG
+Maps, scheduled PDF reports and SNMP/WMI sensors are not implemented.
+
+## Development
+Backend: `pip install -r requirements.txt && DB=./data/quaywatch.db uvicorn app.main:app --reload --port 8080` (API docs at `/docs`).
+Web interface: `cd web && npm install && npm run dev` (proxies to the backend on :8080), `npm run typecheck`, `npm run build`.
+Build the image yourself: `docker build -t quaywatch .`

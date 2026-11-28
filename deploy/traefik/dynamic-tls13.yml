@@ -1,0 +1,49 @@
+# Traefik v2/v3 dynamic configuration: TLS 1.3 for Quaywatch and for SSH-in-TLS.
+# Save as a file in Traefik's dynamic configuration directory (providers.file.directory), it is picked up without restart.
+
+tls:
+  options:
+    tls13:
+      minVersion: VersionTLS13
+    tls13-mtls:                    # TLS 1.3 + client certificates (agents)
+      minVersion: VersionTLS13
+      clientAuth:
+        caFiles:
+          - /certs/agent-ca.pem
+        clientAuthType: RequireAndVerifyClientCert
+
+# ---- Quaywatch web interface: add these labels to the Quaywatch container (docker-compose) ------------------------
+#   labels:
+#     - traefik.enable=true
+#     - traefik.http.routers.quaywatch.rule=Host(`quaywatch.example.com`)
+#     - traefik.http.routers.quaywatch.entrypoints=websecure
+#     - traefik.http.routers.quaywatch.tls=true
+#     - traefik.http.routers.quaywatch.tls.options=tls13@file
+#     - traefik.http.services.quaywatch.loadbalancer.server.port=8088
+#
+# ---- Agents with client certificates: a second router (own host name) ----------------------------------------
+#     - traefik.http.routers.quaywatch-agents.rule=Host(`agents.quaywatch.example.com`) && (Path(`/api/agent/report`) || PathPrefix(`/agent/`))
+#     - traefik.http.routers.quaywatch-agents.entrypoints=websecure
+#     - traefik.http.routers.quaywatch-agents.tls.options=tls13-mtls@file
+#     - traefik.http.routers.quaywatch-agents.middlewares=quaywatch-mtls
+#     - traefik.http.middlewares.quaywatch-mtls.headers.customrequestheaders.X-SSL-Client-Verify=SUCCESS
+#   (Traefik rejects the TLS handshake without a valid client certificate, so the header is only ever added after a successful
+#    verification. Run Quaywatch with AGENT_MTLS=1.)
+
+# ---- SSH inside TLS 1.3 (TCP router, selected by SNI) -------------------------------------------------------
+# Needs an entry point for TCP, e.g. the same "websecure" (443): Traefik tells HTTP and TCP routers apart by SNI/rule.
+tcp:
+  routers:
+    ssh-over-tls:
+      entryPoints:
+        - websecure
+      rule: HostSNI(`ssh.example.com`)
+      service: ssh
+      tls:
+        options: tls13
+        certResolver: letsencrypt        # or: remove this line and use a certificate from the tls.certificates section
+  services:
+    ssh:
+      loadBalancer:
+        servers:
+          - address: "10.0.0.103:22"      # the machine with sshd (or the Docker host Quaywatch connects to)

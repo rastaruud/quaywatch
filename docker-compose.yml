@@ -1,0 +1,44 @@
+services:
+  quaywatch:
+    image: ghcr.io/rastaruud/quaywatch:latest
+    # To build the image yourself instead (needs a clone of the repository):
+    # build: .
+    container_name: quaywatch
+    restart: unless-stopped
+    ports:
+      - "8080:8080"                   # change the left number if 8080 is taken: "8077:8080"
+    volumes:
+      - quaywatch-data:/data
+      # Access to the Docker API. NOTE: access to the socket is effectively root on the host.
+      # Start/stop/restart (and auto-restart) need write access, so do not add ":ro" unless you only want to look.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Own logo/icons: put logo.svg, favicon.svg, favicon-32.png, apple-touch-icon.png, icon-192.png, icon-512.png here
+      # - ./branding:/branding:ro
+    environment:
+      TZ: Europe/Zurich               # your time zone: scheduled maintenance windows and log times use it
+      # --- Name and look (change here, then redeploy - no rebuild needed) ---
+      NAME: Quaywatch                 # shown in the header, login page, browser tab, e-mails and notifications
+      # TAGLINE: "Homelab monitoring" # line under the name on the login page
+      # ACCENT: "#2A9DB0"             # accent colour (6-digit hex)
+      # LOGO_URL: /static/logo-mark.svg   # header/login logo; or put logo.svg into ./branding (see volumes)
+      USER: admin
+      PASS: change-me                 # CHANGE THIS (or use PASS_HASH below)
+      # Better: store only a hash.  docker run --rm -it ghcr.io/rastaruud/quaywatch python -m app.passhash
+      # PASS_HASH: 'pbkdf2_sha256$240000$...'   (single quotes! use instead of PASS)
+      EXCLUDE: quaywatch              # don't monitor itself (comma separated names)
+      RETENTION_DAYS: "30"
+      # AUTODISCOVER: "0"             # disable automatic container discovery
+      # IMAGE_CHECK: "0"              # no automatic "Image update" sensors (registry lookups)
+      # HISTORY_DAYS: "365"           # long-range graphs (hourly roll-up)
+      # EXEC: "1"                     # allow the container shell for admins (off by default)
+      # TRUSTED_PROXIES: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"   # your reverse proxy
+      # AGENT_MTLS: "1"               # agents must present a client certificate (verified by the proxy)
+      # MAIL_MAX_PER_HOUR: "120"
+      #
+      # Serve HTTPS (TLS 1.3) directly - see docs/tls.md; also mount ./certs:/certs:ro and publish 8443:
+      # command: python -m app.serve
+      # TLS_CERT: /certs/server.pem
+      # TLS_KEY: /certs/server.key
+
+volumes:
+  quaywatch-data:

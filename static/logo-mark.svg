@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256" role="img" aria-label="Quaywatch">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0F3B52"/>
+      <stop offset="1" stop-color="#071E2D"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <path d="M8 47q6-5.5 12 0t12 0t12 0t12 0" fill="none" stroke="#4FB8C9" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/>
+  <path d="M8 55q6-5.5 12 0t12 0t12 0t12 0" fill="none" stroke="#4FB8C9" stroke-opacity=".3" stroke-width="3" stroke-linecap="round"/>
+  <path d="M9 28H21L26 14L33 40L38 28H50" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="55" cy="28" r="4" fill="#3DDC97"/>
+</svg>

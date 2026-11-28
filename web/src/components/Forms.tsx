@@ -1,0 +1,158 @@
+import { useState } from "react";
+import { api } from "../api";
+import { Check, Field, FormModal, Hint, Modal, Btn, numOr, type Notify } from "./settings/kit";
+import type { Device, Overview, Sensor } from "../types";
+import { isContainer } from "../derive";
+
+type Types = NonNullable<Overview["types"]>;
+type Cfg = Record<string, string | number | boolean | null>;
+type FieldSpec = [key: string, label: string, kind: "text" | "number" | "checkbox"];
+
+export const SFIELDS: Record<string, FieldSpec[]> = {
+  ping: [["host", "Host (blank = device host)", "text"]],
+  http: [["url", "URL", "text"], ["expect_status", "Expected status code (blank = any below 400)", "number"], ["keyword", "Must contain text (optional)", "text"], ["verify_tls", "Verify TLS certificate", "checkbox"]],
+  port: [["host", "Host (blank = device host)", "text"], ["port", "Port", "number"]],
+  docker_status: [["container", "Container name", "text"]], docker_cpu: [["container", "Container name", "text"]],
+  docker_mem: [["container", "Container name", "text"]], docker_net: [["container", "Container name", "text"]],
+  docker_image: [["container", "Container name", "text"]],
+  ssl_cert: [["host", "Host name (blank = device host)", "text"], ["port", "Port (blank = 443)", "number"], ["verify", "Also require a trusted certificate (not self-signed)", "checkbox"]],
+  heartbeat: [["every", "The job should check in every … minutes (blank = 60)", "number"], ["grace", "Grace before it turns red … minutes (blank = 5)", "number"]],
+};
+const DEFAULTS: Record<string, { interval: number; warn?: number; crit?: number }> = { ssl_cert: { interval: 21600, warn: 21, crit: 7 }, docker_image: { interval: 43200 }, heartbeat: { interval: 60 } };
+const UNIT: Record<string, string> = { ping: "ms", http: "ms", port: "ms", docker_cpu: "% CPU", docker_mem: "% memory", docker_net: "kB/s", ssl_cert: "days left – turns yellow / red when the value is AT OR BELOW the limit", docker_image: "not used", heartbeat: "not used – the state follows the check-ins" };
+
+const orNull = (v: string): number | null => (v.trim() === "" || Number.isNaN(Number(v)) ? null : Number(v));
+
+/** Add or edit one sensor. `sensor` set = edit. */
+export function SensorForm({ sensor, deviceId, devices, types, onClose, onSaved, notify }: {
+  sensor?: Sensor; deviceId?: number; devices: Device[]; types: Types; onClose: () => void; onSaved: (id: number, type: string) => void; notify: Notify;
+}) {
+  const edit = !!sensor;
+  const manual = Object.entries(types).filter(([, t]) => t.manual);
+  const [dev, setDev] = useState(String(sensor?.device_id ?? deviceId ?? devices[0]?.id ?? ""));
+  const [type, setType] = useState(sensor?.type ?? (manual[0]?.[0] ?? "ping"));
+  const [name, setName] = useState(sensor?.name ?? "");
+  const [cfg, setCfg] = useState<Cfg>(sensor?.config ?? {});
+  const [interval, setInterval] = useState(String(sensor?.interval ?? 60));
+  const [warn, setWarn] = useState(sensor?.warn != null ? String(sensor.warn) : "");
+  const [crit, setCrit] = useState(sensor?.crit != null ? String(sensor.crit) : "");
+  const low = !!types[type]?.low;
+  const pick = (t: string) => {
+    setType(t); setCfg({});
+    const d = DEFAULTS[t];
+    setInterval(String(d?.interval ?? 60)); setWarn(d?.warn != null ? String(d.warn) : ""); setCrit(d?.crit != null ? String(d.crit) : "");
+  };
+  const save = async () => {
+    const config: Cfg = { ...(edit ? sensor!.config : {}) };
+    for (const [k, , t] of SFIELDS[type] ?? []) {
+      const val = cfg[k];
+      if (t === "checkbox") config[k] = val !== false;
+      else if (t === "number") { if (val != null && String(val) !== "") config[k] = Number(val); else delete config[k]; }
+      else if (val) config[k] = String(val); else delete config[k];
+    }
+    if (type === "heartbeat") { if (config.every == null) config.every = 60; if (config.grace == null) config.grace = 5; }
+    const w = orNull(warn); const c = orNull(crit);
+    const nm = name.trim() || types[type]?.label || type;
+    if (edit) {
+      await api(`/api/sensors/${sensor!.id}`, "PUT", { name: nm, config, interval: numOr(interval, 60), warn: w, crit: c, clear_warn: w == null, clear_crit: c == null });
+      notify("Sensor saved", "ok"); onSaved(sensor!.id, type);
+    } else {
+      const r = await api<{ id: number }>("/api/sensors", "POST", { device_id: Number(dev), name: nm, type, config, interval: numOr(interval, 60), warn: w, crit: c });
+      notify("Sensor added", "ok"); onSaved(r.id, type);
+    }
+  };
+  return (
+    <FormModal title={edit ? "Edit sensor" : "Add sensor"} onClose={onClose} onSave={save}>
+      {edit ? null : (
+        <>
+          <label className="flex flex-col gap-1 text-sm"><span className="font-semibold">Device</span>
+            <select value={dev} onChange={(e: { target: { value: string } }) => setDev(e.target.value)} className="rounded-lg border border-line bg-page px-2 py-2">{devices.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+          <label className="flex flex-col gap-1 text-sm"><span className="font-semibold">Type</span>
+            <select value={type} onChange={(e: { target: { value: string } }) => pick(e.target.value)} className="rounded-lg border border-line bg-page px-2 py-2">{manual.map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}</select></label>
+        </>
+      )}
+      <Field label="Name" value={name} placeholder={types[type]?.label ?? ""} onChange={setName} />
+      {(SFIELDS[type] ?? []).map(([k, label, t]) => t === "checkbox"
+        ? <Check key={k} label={label} checked={cfg[k] !== false} onChange={(v) => setCfg({ ...cfg, [k]: v })} />
+        : <Field key={k} label={label} type={t} value={String(cfg[k] ?? "")} onChange={(v) => setCfg({ ...cfg, [k]: v })} />)}
+      <Field label="Interval (seconds)" type="number" min={5} value={interval} onChange={setInterval} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={low ? "Warning at ≤ (yellow)" : "Warning at ≥ (yellow)"} type="number" value={warn} onChange={setWarn} />
+        <Field label={low ? "Down at ≤ (red)" : "Down at ≥ (red)"} type="number" value={crit} onChange={setCrit} />
+      </div>
+      {UNIT[type] ? <Hint>Unit: {UNIT[type]}</Hint> : null}
+    </FormModal>
+  );
+}
+
+/** Add or edit a device. */
+export function DeviceForm({ device, devices, onClose, onSaved, notify }: { device?: Device; devices: Device[]; onClose: () => void; onSaved: (id: number | null) => void; notify: Notify }) {
+  const edit = !!device;
+  const ctr = !!device && isContainer(device);
+  const [name, setName] = useState(device?.name ?? "");
+  const [host, setHost] = useState(device?.host ?? "");
+  const [url, setUrl] = useState(device?.url ?? "");
+  const [tags, setTags] = useState(device?.tags ?? "");
+  const [parent, setParent] = useState(String(device?.parent_id ?? ""));
+  const [pub, setPub] = useState(!!device?.public);
+  const [ar, setAr] = useState(!!device?.autorestart);
+  const [ard, setArd] = useState(String(device?.ar_delay ?? 60));
+  const [arm, setArm] = useState(String(device?.ar_max ?? 3));
+  const [aut, setAut] = useState(device?.auto_update ?? "");
+  const save = async () => {
+    const body: Record<string, unknown> = { name: name.trim(), host: host.trim(), url: url.trim(), tags: tags.trim(), parent_id: parent ? Number(parent) : null, public: pub };
+    if (ctr) Object.assign(body, { autorestart: ar, ar_delay: numOr(ard, 60), ar_max: numOr(arm, 3), auto_update: aut.trim() });
+    if (edit) await api(`/api/devices/${device!.id}`, "PUT", body);
+    else { const r = await api<{ id: number }>("/api/devices", "POST", body); onSaved(r.id); notify("Device added", "ok"); return; }
+    notify("Device saved", "ok"); onSaved(null);
+  };
+  return (
+    <FormModal title={edit ? "Edit device" : "Add device"} onClose={onClose} onSave={save}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Name" value={name} onChange={setName} />
+        <Field label="Host / address" value={host} onChange={setHost} hint="For sensors without a host of their own." />
+        <Field label="Web address" value={url} onChange={setUrl} placeholder="https://" hint="Shown as a link next to the name." />
+        <Field label="Tags (comma separated)" value={tags} onChange={setTags} />
+      </div>
+      <label className="flex flex-col gap-1 text-sm"><span className="font-semibold">Depends on</span>
+        <select value={parent} onChange={(e: { target: { value: string } }) => setParent(e.target.value)} className="rounded-lg border border-line bg-page px-2 py-2">
+          <option value="">Nothing</option>{devices.filter((d) => d.id !== device?.id).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
+        <Hint>Alerts of this device are muted while the other one is down.</Hint></label>
+      <Check label="Show on the public status page" checked={pub} onChange={setPub} />
+      {ctr ? (
+        <>
+          <Check label="Restart automatically when it is down" checked={ar} onChange={setAr} />
+          {ar ? <div className="grid gap-3 sm:grid-cols-2"><Field label="Down for (seconds) first" type="number" min={10} max={3600} value={ard} onChange={setArd} /><Field label="Max restarts per hour" type="number" min={1} max={20} value={arm} onChange={setArm} /></div> : null}
+          <Field label="Update every day at (HH:MM, blank = never)" value={aut} onChange={setAut} placeholder="03:30" hint="Pulls the newest image and recreates the container." />
+        </>
+      ) : null}
+    </FormModal>
+  );
+}
+
+const MUTES: [number, string][] = [[30, "30 min"], [60, "1 hour"], [240, "4 hours"], [1440, "24 hours"], [10080, "7 days"]];
+export function MuteDialog({ device, onClose, onDone, notify }: { device: Device; onClose: () => void; onDone: () => void; notify: Notify }) {
+  const go = async (minutes: number) => {
+    try { await api(`/api/devices/${device.id}/mute`, "POST", { minutes }); notify("Alerts muted", "ok"); onDone(); } catch (e) { notify((e as Error).message, "err"); }
+  };
+  return (
+    <Modal title={`Mute alerts: ${device.name}`} onClose={onClose}>
+      <p className="m-0 text-sm text-muted">No notifications and no auto-restart for a while. Sensors keep being checked and history is kept. For planned work at fixed times use <a className="text-accent underline" href="#/settings/maintenance" onClick={onClose}>Settings › Maintenance</a>.</p>
+      <div className="flex flex-wrap gap-2">{MUTES.map(([m, l]) => <Btn key={m} onClick={() => void go(m)}>{l}</Btn>)}</div>
+    </Modal>
+  );
+}
+
+export function ExecDialog({ name, onClose }: { name: string; onClose: () => void }) {
+  const [cmd, setCmd] = useState("");
+  const [user, setUser] = useState("");
+  const [out, setOut] = useState<{ output: string; exit_code: number } | null>(null);
+  const run = async () => { setOut(null); setOut(await api<{ output: string; exit_code: number }>(`/api/containers/${encodeURIComponent(name)}/exec`, "POST", { cmd, user })); };
+  return (
+    <FormModal title={`Run a command in ${name}`} onClose={onClose} onSave={run} saveLabel="Run" wide>
+      <Field label="Command" value={cmd} onChange={setCmd} placeholder="ls -la /config" hint="Runs once without a terminal and stops after 60 seconds. Quotes work like in a shell, but there are no pipes or redirects. Every command is written to the audit trail." />
+      <Field label="User (optional)" value={user} onChange={setUser} placeholder="root" />
+      {out ? <div><pre className="m-0 max-h-72 overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-page p-3 font-mono text-xs">{(out.output || "(no output)") + `\n\n[exit code ${out.exit_code}]`}</pre></div> : null}
+    </FormModal>
+  );
+}

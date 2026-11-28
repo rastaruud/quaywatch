@@ -1,0 +1,137 @@
+"""Notification delivery: webhook, Discord, Telegram, ntfy, Gotify, Pushover, email."""
+import asyncio
+import json
+import smtplib
+import ssl
+from email.message import EmailMessage
+
+import httpx
+
+from . import db, mailer
+
+NOTIFY_TYPES = {"webhook", "discord", "telegram", "ntfy", "gotify", "pushover", "email"}
+NAME = "Quaywatch"      # set by main from NAME
+
+
+def _title(ev):
+    if ev.get("kind") == "info":
+        return f"{ev['device_name']} / {ev['sensor_name']}"
+    return f"{ev['device_name']} / {ev['sensor_name']} is {ev['new'].upper()}"
+
+
+def _prio(ev):
+    return {"down": 5, "warning": 3, "up": 2}.get(ev["new"], 3)
+
+
+def format_text(ev):
+    if ev.get("kind") == "info":
+        return f"🔧 {ev['device_name']} / {ev['sensor_name']}: {ev.get('message') or ''}".strip()
+    icon = {"down": "🔴", "warning": "🟡", "up": "🟢"}.get(ev["new"], "⚪")
+    return (f"{icon} {ev['device_name']} / {ev['sensor_name']}: "
+            f"{ev['old']} → {ev['new']}\n{ev.get('message') or ''}").strip()
+
+
+async def send(n, ev):
+    cfg = n["config"]
+    text = format_text(ev)
+    if n["type"] == "webhook":
+        url = cfg.get("url", "")
+        if not url.startswith(("http://", "https://")):
+            raise ValueError("webhook url must be http(s)")
+        payload = {"text": text, "content": text, "event": ev}
+        async with httpx.AsyncClient(timeout=10) as cl:
+            r = await cl.post(url, json=payload)
+            r.raise_for_status()
+    elif n["type"] == "discord":
+        url = cfg.get("webhook_url", "")
+        if not url.startswith("https://"):
+            raise ValueError("discord needs the https:// webhook url")
+        async with httpx.AsyncClient(timeout=10) as cl:
+            (await cl.post(url, json={"content": text[:1900], "username": NAME})).raise_for_status()
+    elif n["type"] == "ntfy":
+        server, topic = (cfg.get("server") or "https://ntfy.sh").rstrip("/"), cfg.get("topic", "")
+        if not topic or not server.startswith(("http://", "https://")):
+            raise ValueError("ntfy needs a topic (and a http(s) server)")
+        hdr = {"Title": _title(ev).encode("ascii", "ignore").decode() or NAME, "Priority": str(_prio(ev)),
+               "Tags": {"down": "rotating_light", "warning": "warning", "up": "white_check_mark"}.get(ev["new"], "wrench")}
+        if cfg.get("token"):
+            hdr["Authorization"] = "Bearer " + cfg["token"]
+        async with httpx.AsyncClient(timeout=10) as cl:
+            (await cl.post(f"{server}/{topic}", content=text.encode(), headers=hdr)).raise_for_status()
+    elif n["type"] == "gotify":
+        url, token = (cfg.get("url") or "").rstrip("/"), cfg.get("token", "")
+        if not url.startswith(("http://", "https://")) or not token:
+            raise ValueError("gotify needs the server url and an application token")
+        async with httpx.AsyncClient(timeout=10) as cl:
+            r = await cl.post(f"{url}/message", params={"token": token},
+                              json={"title": _title(ev), "message": text, "priority": _prio(ev) + 2})
+            r.raise_for_status()
+    elif n["type"] == "pushover":
+        token, user = cfg.get("token", ""), cfg.get("user_key", "")
+        if not token or not user:
+            raise ValueError("pushover needs the application token and your user key")
+        async with httpx.AsyncClient(timeout=10) as cl:
+            r = await cl.post("https://api.pushover.net/1/messages.json",
+                              data={"token": token, "user": user, "title": _title(ev), "message": text,
+                                    "priority": 1 if ev["new"] == "down" else 0})
+            r.raise_for_status()
+    elif n["type"] == "telegram":
+        token, chat = cfg.get("token"), cfg.get("chat_id")
+        if not token or not chat:
+            raise ValueError("telegram needs token and chat_id")
+        async with httpx.AsyncClient(timeout=10) as cl:
+            r = await cl.post(f"https://api.telegram.org/bot{token}/sendMessage",
+                              json={"chat_id": chat, "text": text})
+            r.raise_for_status()
+    elif n["type"] == "email":
+        await asyncio.to_thread(_send_email, cfg, ev, text)
+
+
+def _send_email(cfg, ev, text):
+    if not cfg.get("host") and mailer.configured():              # no server on this channel: use the shared one (Settings > Mail)
+        g = mailer.get_smtp(mask=False)
+        cfg = {"host": g["host"], "port": g["port"], "user": g["user"], "password": g["password"], "from": g["from_addr"],
+               "to": cfg.get("to", ""), "ssl": g["security"] == "ssl", "starttls": g["security"] == "starttls"}
+    for k in ("host", "from", "to"):
+        if not cfg.get(k):
+            raise ValueError(f"email needs '{k}'")
+    msg = EmailMessage()
+    msg["Subject"] = f"[{NAME}] {_title(ev)}"
+    msg["From"] = cfg["from"]
+    msg["To"] = cfg["to"]
+    msg.set_content(text)
+    port = int(cfg.get("port") or 587)
+    if cfg.get("ssl"):
+        s = smtplib.SMTP_SSL(cfg["host"], port, timeout=15, context=ssl.create_default_context())
+    else:
+        s = smtplib.SMTP(cfg["host"], port, timeout=15)
+    try:
+        if not cfg.get("ssl") and cfg.get("starttls", True):
+            s.starttls(context=ssl.create_default_context())
+        if cfg.get("user"):
+            s.login(cfg["user"], cfg.get("password", ""))
+        s.send_message(msg)
+    finally:
+        s.quit()
+
+
+async def dispatch(ev):
+    """Send an event to every enabled notification subscribed to its new state."""
+    rows = db.q("SELECT * FROM notifications WHERE enabled=1")
+    for n in rows:
+        n = db.parse_cfg(n)
+        states = {s.strip() for s in n["states"].split(",")}
+        # info events (auto-restart ...) go to every channel that wants problems
+        if not (ev["new"] in states or (ev.get("kind") == "info" and states & {"down", "warning"})):
+            continue
+        try:
+            await send(n, ev)
+        except Exception as e:
+            print(f"[notify] '{n['name']}' failed: {e}", flush=True)
+
+
+async def dispatch_info(device_name, title, message):
+    """Informational message (not a state change), e.g. 'container restarted automatically'."""
+    import time
+    await dispatch({"ts": time.time(), "sensor_id": 0, "device_name": device_name, "sensor_name": title,
+                    "old": "info", "new": "info", "kind": "info", "message": message})

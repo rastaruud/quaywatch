@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<title>Status</title>
+<style>
+  :root { --bg:#0f1319; --panel:#1b212b; --line:#2c3645; --text:#e6e9ee; --muted:#8b96a6; --up:#2fb344; --warning:#f2b705; --down:#e5383b; --unknown:#7b8494; --paused:#3b82f6; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f2f4f8; --panel:#fff; --line:#d3d9e2; --text:#1b2330; --muted:#5b6879; --up:#1f9d37; --warning:#e0a800; --down:#d62f33; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 16px 40px; }
+  h1 { margin: 0 0 4px; font-size: 26px; } h2 { font-size: 16px; margin: 28px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .overall { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); border-left: 6px solid var(--unknown); margin: 16px 0; font-size: 18px; font-weight: 600; }
+  .overall.up { border-left-color: var(--up); } .overall.warning { border-left-color: var(--warning); } .overall.down { border-left-color: var(--down); }
+  .msg { padding: 10px 14px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); margin-bottom: 14px; white-space: pre-wrap; }
+  .svc { display: flex; align-items: center; gap: 10px; padding: 11px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; margin-bottom: 8px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--unknown); flex: none; }
+  .dot.up { background: var(--up); } .dot.warning { background: var(--warning); } .dot.down { background: var(--down); } .dot.maintenance { background: var(--paused); }
+  .svc .n { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .svc .s { color: var(--muted); font-size: 13px; } .svc .u { color: var(--muted); font-size: 13px; min-width: 90px; text-align: right; }
+  .inc { padding: 6px 0; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 14px; display: flex; gap: 10px; }
+  .inc b { color: var(--text); font-weight: 600; } .inc .k.outage { color: var(--down); } .inc .k.degraded { color: var(--warning); } .inc .k.recovered { color: var(--up); }
+  footer { margin-top: 36px; color: var(--muted); font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Status</h1>
+  <div class="overall" id="overall">Loading…</div>
+  <div class="msg" id="msg" hidden></div>
+  <h2>Services</h2><div id="svcs"></div>
+  <h2>Last 14 days</h2><div id="incs"></div>
+  <footer id="foot"></footer>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const KIND = { outage: "Outage", degraded: "Degraded", recovered: "Recovered" };
+  async function load() {
+    try {
+      const r = await fetch("/api/public/status", { cache: "no-store" });
+      if (!r.ok) throw new Error(r.status === 404 ? "The status page is switched off." : "Cannot load the status.");
+      const d = await r.json();
+      document.title = d.title; $("title").textContent = d.title;
+      $("overall").className = "overall " + (d.services.some((s) => s.status === "down") ? "down" : d.services.some((s) => s.status === "warning") ? "warning" : d.services.length ? "up" : "");
+      $("overall").textContent = d.overall;
+      $("msg").hidden = !d.message; $("msg").textContent = d.message || "";
+      $("svcs").innerHTML = d.services.map((s) => `<div class="svc"><span class="dot ${esc(s.status)}"></span><span class="n">${esc(s.name)}</span><span class="s">${esc(s.label)}</span><span class="u">${s.uptime30 == null ? "" : esc(s.uptime30) + " % · 30 d"}</span></div>`).join("") || '<p class="s">No services are published.</p>';
+      $("incs").innerHTML = d.incidents.map((i) => `<div class="inc"><span>${esc(new Date(i.ts * 1000).toLocaleString())}</span><b>${esc(i.service)}</b><span class="k ${esc(i.kind)}">${esc(KIND[i.kind] || i.kind)}</span></div>`).join("") || '<p class="s" style="color:var(--muted)">No incidents.</p>';
+      $("foot").textContent = `${d.name} · updated ${new Date(d.generated * 1000).toLocaleTimeString()}`;
+    } catch (e) { $("overall").className = "overall"; $("overall").textContent = e.message; }
+  }
+  load(); setInterval(load, 30000);
+</script>
+</body>
+</html>
