@@ -12,7 +12,7 @@ export function UpdateNotice({ info }: { info: UpdateInfo | null }) {
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-update-line bg-update-bg px-4 py-3 text-sm text-update-fg">
       <span className="font-bold">Newer version detected: v{info.latest}</span>
-      <span>You run v{info.current}. Consider updating (Portainer: Pull and redeploy).</span>
+      <span>You run v{info.current}. Consider updating.</span>
       <a className="font-semibold underline" href={info.url} target="_blank" rel="noopener noreferrer">What is new</a>
       <span className="flex-1" />
       <button type="button" className="min-h-[28px] rounded px-2 font-semibold underline" onClick={hide}>Hide</button>

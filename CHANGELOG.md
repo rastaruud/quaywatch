@@ -1,0 +1,30 @@
+# Changelog
+
+Newest first. The release notes on GitHub are taken from the section with the same version number.
+
+## 1.6.1
+- The update notice is shorter (no Portainer hint).
+- Pushing a version tag now creates a GitHub release automatically (text from this file).
+
+## 1.6.0
+- New sensor **Domain expiry** (days until the registration runs out, read from the registry via RDAP).
+- New sensor **Disk full forecast** (how many days until a volume is full, from the recent growth).
+- **Backup heartbeat presets** (daily / weekly / hourly) and ready commands for restic, borg and rsync.
+- Settings › General says clearly when you run a newer version than GitHub has.
+- Version tags now also move the `:latest` image; GitHub releases are created automatically for version tags.
+
+## 1.5.0
+- **Flapping detection:** a sensor that keeps switching state sends one "is flapping" message and one "stable again" message.
+- **Grouped alerts:** many alerts at the same moment arrive as one summary (messages and mail).
+- Both are tunable in Settings › General › Fewer alerts.
+
+## 1.3.0
+- Name, tagline, accent colour and the retention times can be changed in Settings › General (no compose change needed).
+- Quaywatch looks on GitHub for a newer version and says "Newer version detected - consider updating" (switch off with `UPDATE_CHECK: "0"`).
+- The version comes from the `VERSION` file and is shown in the footer, in Settings and in `/metrics`.
+- Clickable stack rows on the overview, a maintenance overview, and accessibility improvements (larger tick boxes and touch targets, better contrast).
+
+## 1.2.x
+- New React interface (overview, events, logs, manage, wall, agents, settings, device and sensor pages, phone layout).
+- Two-factor login, passkeys and session management.
+- Settings without the `QW_` prefix in docker-compose.yml; image published to `ghcr.io/rastaruud/quaywatch`.

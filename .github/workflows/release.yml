@@ -1,0 +1,33 @@
+# Creates the entry in the GitHub "Releases" tab when you push a version tag:
+#   add a section "## 1.6.1" to CHANGELOG.md, push main, then  git tag v1.6.1 && git push origin v1.6.1
+# The release text is that section of CHANGELOG.md (or GitHub's automatic notes if the section is missing).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag must match the VERSION file
+        run: test "${GITHUB_REF_NAME#v}" = "$(tr -d '[:space:]' < VERSION)"
+      - name: Take the notes from CHANGELOG.md
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          awk -v v="## $ver" '$0==v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          test -s notes.md || echo "No section for $ver in CHANGELOG.md" >&2
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -s notes.md ]; then
+            gh release create "$GITHUB_REF_NAME" --title "Quaywatch ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" --title "Quaywatch ${GITHUB_REF_NAME#v}" --generate-notes
+          fi
