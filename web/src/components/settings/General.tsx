@@ -32,6 +32,7 @@ function Limits({ set, data, notify, onSaved }: { set: Record<string, number>; d
         </Section>
         <div className="flex flex-col gap-4">
           <Section id="docker" title="Docker"><Hint>New containers are found automatically every 30 seconds.</Hint><div><Btn onClick={() => void scan()}>Scan Docker now</Btn></div></Section>
+          <UpdateWindow notify={notify} />
           <Section id="prom" title="Prometheus / Grafana"><Hint>Create a key under <a className="text-accent underline" href="#/settings/keys">API keys</a> and scrape <code>{window.location.origin}/metrics</code>.</Hint></Section>
           <Section id="about" title="About">
             <dl className="m-0 grid grid-cols-[110px_1fr] gap-y-1 text-sm"><dt className="font-semibold">Name</dt><dd className="m-0">{data.name}</dd><dt className="font-semibold">Version</dt><dd className="m-0">{data.version}</dd><dt className="font-semibold">Server time zone</dt><dd className="m-0">{data.tz ?? "?"}</dd></dl>
@@ -134,6 +135,33 @@ function NoiseForm({ info, notify }: { info: GeneralInfo; notify: Notify }) {
         <Field label="Group alerts from" type="number" min={0} max={50} value={f.group_min} placeholder={String(d.group_min)} onChange={(v) => setF({ ...f, group_min: v })} hint="This many alerts within 15 seconds become one summary. 0 = off." />
       </div>
       <div><Btn kind="primary" disabled={busy} onClick={() => void save()}>Save</Btn></div>
+    </Section>
+  );
+}
+
+interface Win { days: number[]; start: string; end: string; containers: number; open_now: boolean }
+const DAYNAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function UpdateWindow({ notify }: { notify: Notify }) {
+  const { data, error } = useLoad<Win>("/api/docker/update-window");
+  if (!data) return <Loading error={error} />;
+  return <WindowForm w={data} notify={notify} />;
+}
+
+function WindowForm({ w, notify }: { w: Win; notify: Notify }) {
+  const [days, setDays] = useState<number[]>(w.days);
+  const [start, setStart] = useState(w.start);
+  const [end, setEnd] = useState(w.end);
+  const save = async () => { try { await api("/api/docker/update-window", "PUT", { days, start, end }); notify("Saved", "ok"); } catch (e) { notify(errText(e), "err"); } };
+  const flip = (i: number) => setDays(days.includes(i) ? days.filter((x) => x !== i) : [...days, i].sort());
+  return (
+    <Section id="updwin" title="Update window">
+      <Hint>Containers whose automatic update is set to <b>window</b> (Manage › Set auto-update time, or the container’s Edit dialog) are updated only inside this window, and only when a newer image is waiting. Each is checked after the update; if the new container does not come up, the old one is put back. {w.containers} container{w.containers === 1 ? "" : "s"} use{w.containers === 1 ? "s" : ""} it. Server time.</Hint>
+      <fieldset className="m-0 flex flex-wrap gap-x-4 gap-y-1 border-0 p-0 text-sm"><legend className="mb-1 font-semibold">Days</legend>
+        {DAYNAMES.map((n, i) => <label key={n} className="flex items-center gap-1.5"><input type="checkbox" checked={days.includes(i)} onChange={() => flip(i)} />{n}</label>)}
+      </fieldset>
+      <div className="grid grid-cols-2 gap-3"><Field label="From" type="time" value={start} onChange={setStart} /><Field label="Until" type="time" value={end} onChange={setEnd} hint="Over midnight is fine (22:00 – 02:00)." /></div>
+      <div className="flex items-center gap-3"><Btn kind="primary" onClick={() => void save()}>Save</Btn><span className="text-sm text-muted">{w.days.length ? (w.open_now ? "The window is open right now." : "The window is closed right now.") : "No day chosen: nothing is updated automatically."}</span></div>
     </Section>
   );
 }

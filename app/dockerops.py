@@ -5,7 +5,7 @@ import os
 import shlex
 import socket
 import time
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
@@ -51,6 +51,12 @@ def summarize_df(df):
                        "top": sorted(ctrs, key=lambda r: -r["size"])[:15]},
         "build_cache": {"count": len(cache), "size": sum(_fmt(b.get("Size")) for b in cache)},
     }
+
+
+class WindowIn(BaseModel):
+    days: List[int] = Field(default_factory=list, max_length=7)
+    start: str = Field(default="03:00", max_length=5)
+    end: str = Field(default="05:00", max_length=5)
 
 
 class PruneIn(BaseModel):
@@ -298,12 +304,45 @@ def parse_time(v):
         return None
 
 
+WINDOW = "window"      # auto_update value: "update whenever a newer image is waiting, but only inside the update window"
+
+
+def get_window():
+    """{'days': [0..6] (Monday = 0), 'start': 'HH:MM', 'end': 'HH:MM'} - the allowed time for automatic updates."""
+    days = sorted({int(x) for x in kv_get("upd_window_days", "").split(",") if x.strip().isdigit() and 0 <= int(x) <= 6})
+    start, end = kv_get("upd_window_start", "03:00"), kv_get("upd_window_end", "05:00")
+    return {"days": days, "start": start if parse_time(start) is not None else "03:00", "end": end if parse_time(end) is not None else "05:00"}
+
+
+def in_window(now=None):
+    """Is `now` inside the update window?  A window may run over midnight (22:00 - 02:00 belongs to the day it started)."""
+    now = now or datetime.datetime.now()
+    w = get_window()
+    a, b, m = parse_time(w["start"]), parse_time(w["end"]), now.hour * 60 + now.minute
+    if not w["days"] or a == b:
+        return False
+    if a < b:
+        return now.weekday() in w["days"] and a <= m < b
+    if m >= a:
+        return now.weekday() in w["days"]
+    return (now.weekday() - 1) % 7 in w["days"] and m < b
+
+
+def update_waiting(device_id):
+    r = db.one("SELECT 1 FROM sensors WHERE device_id=? AND type='docker_image' AND enabled=1 AND status='warning' LIMIT 1", (device_id,))
+    return bool(r)
+
+
 def due_updates(now=None):
-    """Devices whose daily update time has passed today and that were not updated today yet."""
+    """Containers to update now: fixed daily time reached and not done today, or window mode with a newer image waiting inside the window."""
     now = now or datetime.datetime.now()
     today, minute = now.strftime("%Y-%m-%d"), now.hour * 60 + now.minute
     out = []
     for d in db.q("SELECT id, name, ext_id, auto_update FROM devices WHERE source='docker' AND auto_update!='' AND ext_id NOT LIKE '\\_\\_host\\_\\_%' ESCAPE '\\'"):
+        if d["auto_update"] == WINDOW:
+            if in_window(now) and update_waiting(d["id"]) and kv_get(f"autoupd_{d['id']}") != today:
+                out.append(d)
+            continue
         t = parse_time(d["auto_update"])
         if t is not None and minute >= t and kv_get(f"autoupd_{d['id']}") != today:
             out.append(d)
@@ -338,6 +377,22 @@ def register(app, after_action):
     def _need_write():
         if READONLY:
             raise HTTPException(403, "container actions are disabled (READONLY=1)")
+
+    async def get_update_window():
+        w = get_window()
+        n = db.one("SELECT COUNT(*) c FROM devices WHERE source='docker' AND auto_update=?", (WINDOW,))["c"]
+        return {**w, "containers": n, "open_now": in_window()}
+
+    async def put_update_window(w: WindowIn):
+        if parse_time(w.start) is None or parse_time(w.end) is None:
+            raise HTTPException(400, "start and end must look like 03:00")
+        if w.start == w.end and w.days:
+            raise HTTPException(400, "start and end must differ")
+        kv_set("upd_window_days", ",".join(str(x) for x in sorted(set(w.days))))
+        kv_set("upd_window_start", w.start)
+        kv_set("upd_window_end", w.end)
+        audit("settings changed", "update window", f"{w.start}-{w.end} on {len(set(w.days))} days")
+        return await get_update_window()
 
     async def docker_df(host: int = 0):
         cl = sensors.docker_action_client(host or None, 120)
@@ -386,6 +441,8 @@ def register(app, after_action):
         after_action(name, "update")
         return res
 
+    app.get("/api/docker/update-window")(get_update_window)
+    app.put("/api/docker/update-window")(put_update_window)
     app.get("/api/docker/df")(docker_df)
     app.post("/api/docker/prune")(docker_prune)
     app.post("/api/containers/{name}/exec")(container_exec)

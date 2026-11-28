@@ -323,7 +323,7 @@ class DeviceIn(BaseModel):
     ar_delay: int = Field(default=60, ge=10, le=3600)     # seconds a container must be down first
     parent_id: Optional[int] = None                       # alerts of this device are muted while the parent is down
     public: bool = False                                  # show on the public status page
-    auto_update: str = Field(default="", max_length=5)    # "HH:MM" = pull + recreate this container every day at that time
+    auto_update: str = Field(default="", max_length=6)    # "HH:MM" = pull + recreate every day at that time; "window" = only when a newer image is waiting, inside the update window
 
 
 class MaintIn(BaseModel):
@@ -393,8 +393,8 @@ def check_auto_update(d, dev):
     v = (d.auto_update or "").strip()
     if not v:
         return ""
-    if dockerops.parse_time(v) is None:
-        raise HTTPException(400, "update time must look like 03:30")
+    if v != dockerops.WINDOW and dockerops.parse_time(v) is None:
+        raise HTTPException(400, "update time must look like 03:30, or the word window")
     if not (dev["source"] == "docker" and not str(dev.get("ext_id") or "").startswith("__host__")):
         raise HTTPException(400, "scheduled updates only work for Docker containers")
     return v
@@ -646,8 +646,8 @@ async def devices_bulk(b: DevBulkIn):
     tag = norm_tags(b.value)
     if b.action in ("tag_add", "tag_remove") and not tag:
         raise HTTPException(400, "enter a tag")
-    if b.action == "update_at" and b.value and dockerops.parse_time(b.value) is None:
-        raise HTTPException(400, "update time must look like 03:30 (empty = off)")
+    if b.action == "update_at" and b.value and b.value.strip() != dockerops.WINDOW and dockerops.parse_time(b.value) is None:
+        raise HTTPException(400, "update time must look like 03:30, the word window, or empty (= off)")
     mins = 0
     if b.action == "mute":
         try:

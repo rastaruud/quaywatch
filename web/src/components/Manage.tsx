@@ -22,7 +22,7 @@ const ACTIONS: Action[] = [
   { id: "unpublic", label: "Hide from status page" },
   { id: "autorestart_on", label: "Auto-restart on" },
   { id: "autorestart_off", label: "Auto-restart off" },
-  { id: "update_at", label: "Set auto-update time …", ask: "Time like 03:30 (empty = off)" },
+  { id: "update_at", label: "Set auto-update time …", ask: "Time like 03:30, or the word window (empty = off)" },
   { id: "delete", label: "Delete …", ask: "", danger: true, admin: true },
 ];
 
@@ -103,7 +103,7 @@ export function ManagePage({ devices, role, notify, reload }: { devices: Device[
           {available.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
         </select>
         {act && act.ask ? <input aria-label={act.ask} placeholder={act.ask} value={value} onChange={(e: ChangeEvent<HTMLInputElement>) => setValue(e.target.value)} className="h-10 min-w-[180px] rounded-lg border border-line bg-panel px-3 text-sm" /> : null}
-        {act && act.id === "update_at" ? <input aria-label="Time" placeholder="03:30 (empty = off)" value={value} onChange={(e: ChangeEvent<HTMLInputElement>) => setValue(e.target.value)} className="h-10 w-44 rounded-lg border border-line bg-panel px-3 text-sm" /> : null}
+        {act && act.id === "update_at" ? <input aria-label="Time" placeholder="03:30 or window (empty = off)" value={value} onChange={(e: ChangeEvent<HTMLInputElement>) => setValue(e.target.value)} className="h-10 w-44 rounded-lg border border-line bg-panel px-3 text-sm" /> : null}
         <button type="button" disabled={!act || busy} onClick={() => void run()} className={`btn min-h-[40px] ${act?.danger ? "border-down-line text-down-fg" : "border-accent text-accent"}`}>{busy ? "Working…" : "Apply"}</button>
         {containerOnly ? <span className="text-xs text-muted">Only containers are changed; other devices are skipped.</span> : null}
       </div>

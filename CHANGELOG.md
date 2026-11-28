@@ -2,6 +2,10 @@
 
 Newest first. The release notes on GitHub are taken from the section with the same version number.
 
+## 1.8.0
+- **Update window:** Settings > General > Update window (days, from/until, over midnight allowed). A container whose automatic update is set to the word `window` is updated only inside the window and only when a newer image is waiting; the new container is checked and the old one is put back if it does not come up. A fixed time like `03:30` still works as before.
+- **Status page:** choose "Only people who have the secret link" (Settings > Integrations > Status page). Without the right key in the address the page answers "not found". "New link" replaces the key. The page also follows the name set in Settings > General.
+
 ## 1.7.0
 - **Audit log download** (CSV for Excel, JSON) from Events > Audit log, optionally only the current search. Cells that start with `=`, `+`, `-` or `@` are neutralised so a spreadsheet never runs them as a formula.
 - **Weekly image update list:** one message with every container that has a newer image waiting, sent to all notification channels (and by mail when set up). Settings > Mail > Weekly image update list; nothing is sent when nothing is waiting.

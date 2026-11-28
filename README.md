@@ -145,6 +145,10 @@ See `agent/README.md`. **Agents** page → *Download* gives a ready-to-run `inst
 - **Disk full forecast:** add it to a device that has an agent disk sensor and type that sensor's name (for example `Volume 1`). It fits a straight line through the last days of readings and shows "would be full in about 12 days"; yellow at 14 days, red at 3. It needs about half a day of data first.
 - **Heartbeat for backups:** add a Heartbeat sensor and pick a preset (daily / weekly / hourly). On the sensor page "Show examples" gives ready commands for restic, borg and rsync that report success and failure.
 
+## Updates and the status page
+- **Automatic updates:** per container, either a time (`03:30`, every day) or the word `window`: updated only inside the **update window** (Settings › General: days and hours, may run over midnight) and only when a newer image is waiting. After each update the new container must stay up (and healthy, if it has a health check); otherwise the old one is put back and you are told.
+- **Public status page** (`/status`): mark devices with "Show on the public status page". It can be open to everybody who reaches the address, or restricted to the **secret link** (`/status?key=...`) that Settings › Integrations › Status page shows; "New link" makes the old one stop working.
+
 ## Backup and records
 - **Settings › Backup & import** exports devices, sensors, notification channels (without secrets), mail rules, maintenance windows, Docker hosts and settings as one file, and imports it again on another installation. User accounts, passwords, API keys, tokens and certificates are deliberately not in the file; heartbeat URLs change on a new installation because they are derived from that installation's secret.
 - **Audit log download:** Events › Audit log has CSV (Excel) and JSON buttons for the last 90 days (also for a single search).

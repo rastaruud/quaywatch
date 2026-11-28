@@ -136,7 +136,7 @@ export function DeviceForm({ device, devices, onClose, onSaved, notify }: { devi
         <>
           <Check label="Restart automatically when it is down" checked={ar} onChange={setAr} />
           {ar ? <div className="grid gap-3 sm:grid-cols-2"><Field label="Down for (seconds) first" type="number" min={10} max={3600} value={ard} onChange={setArd} /><Field label="Max restarts per hour" type="number" min={1} max={20} value={arm} onChange={setArm} /></div> : null}
-          <Field label="Update every day at (HH:MM, blank = never)" value={aut} onChange={setAut} placeholder="03:30" hint="Pulls the newest image and recreates the container." />
+          <Field label="Automatic update: time (HH:MM) or the word window (blank = never)" value={aut} onChange={setAut} placeholder="03:30 or window" hint={<>A time updates the container every day at that time. <b>window</b> updates it only when a newer image is waiting, and only inside the update window from Settings › General. The old container is kept until the new one works, and put back if it does not.</>} />
         </>
       ) : null}
     </FormModal>

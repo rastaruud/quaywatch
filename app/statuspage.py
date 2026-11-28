@@ -1,8 +1,9 @@
 """Public status page (opt-in, shows only what you mark as public)."""
 import os
+import secrets
 import time
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -19,6 +20,20 @@ class StatusCfg(BaseModel):
     enabled: bool = False
     title: str = Field(default="", max_length=80)
     message: str = Field(default="", max_length=400)
+    access: str = "open"                 # open = anybody who reaches the address, link = only with the secret link
+    rotate_key: bool = False             # make a new secret (the old link stops working)
+
+
+def link_mode():
+    return kv_get("status_access", "open") == "link"
+
+
+def key_ok(given):
+    """True when the page may be shown: open mode, or the right secret in link mode."""
+    if not link_mode():
+        return True
+    key = kv_get("status_key")
+    return bool(key) and bool(given) and common.same(given, key)
 
 
 def build(now=None):
@@ -48,37 +63,45 @@ def build(now=None):
         for r in rows[:25]:
             kind = "outage" if r["new"] == "down" else "degraded" if r["new"] == "warning" else "recovered"
             incidents.append({"ts": r["ts"], "service": ids[r["device_id"]], "kind": kind})
-    return {"title": kv_get("status_title") or f"{common.NAME} status", "message": kv_get("status_message"), "overall": LABEL[worst],
-            "services": items, "incidents": incidents, "generated": now, "name": common.NAME}
+    return {"title": kv_get("status_title") or f"{common.name()} status", "message": kv_get("status_message"), "overall": LABEL[worst],
+            "services": items, "incidents": incidents, "generated": now, "name": common.name()}
 
 
 def register(app):
-    async def page():
-        if not kv_bool("status_enabled"):
+    async def page(request: Request):
+        if not kv_bool("status_enabled") or not key_ok(request.query_params.get("key", "")):
             raise HTTPException(404, "the status page is switched off")
         return FileResponse(os.path.join(STATIC, "status.html"), headers={"Cache-Control": "no-cache"})
 
-    async def data():
+    async def data(request: Request):
         global _cache
-        if not kv_bool("status_enabled"):
+        if not kv_bool("status_enabled") or not key_ok(request.query_params.get("key", "")):
             raise HTTPException(404, "the status page is switched off")
         now = time.time()
         if _cache[1] is None or now - _cache[0] > 15:
             _cache = (now, build(now))
         return _cache[1]
 
-    async def get_cfg():
+    async def get_cfg(request: Request):
+        from .auth_routes import public_base
+        link = f"{public_base(request)}/status" + (f"?key={kv_get('status_key')}" if link_mode() and kv_get("status_key") else "")
         return {"enabled": kv_bool("status_enabled"), "title": kv_get("status_title"), "message": kv_get("status_message"),
+                "access": "link" if link_mode() else "open", "link": link,
                 "services": [d["name"] for d in db.q("SELECT name FROM devices WHERE public=1 ORDER BY name COLLATE NOCASE")]}
 
-    async def put_cfg(c: StatusCfg):
+    async def put_cfg(c: StatusCfg, request: Request):
         global _cache
+        if c.access not in ("open", "link"):
+            raise HTTPException(400, "access must be open or link")
+        kv_set("status_access", c.access)
+        if c.access == "link" and (c.rotate_key or not kv_get("status_key")):
+            kv_set("status_key", secrets.token_urlsafe(12))
         kv_set("status_enabled", "1" if c.enabled else "0")
         kv_set("status_title", c.title.strip())
         kv_set("status_message", c.message.strip())
         _cache = (0.0, None)
-        audit("status page settings", "on" if c.enabled else "off")
-        return await get_cfg()
+        audit("status page settings", "on" if c.enabled else "off", c.access + (", new link" if c.rotate_key else ""))
+        return await get_cfg(request)
 
     app.get("/status")(page)
     app.get("/api/public/status")(data)

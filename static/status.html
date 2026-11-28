@@ -42,7 +42,7 @@
   const KIND = { outage: "Outage", degraded: "Degraded", recovered: "Recovered" };
   async function load() {
     try {
-      const r = await fetch("/api/public/status", { cache: "no-store" });
+      const r = await fetch("/api/public/status" + location.search, { cache: "no-store" });
       if (!r.ok) throw new Error(r.status === 404 ? "The status page is switched off." : "Cannot load the status.");
       const d = await r.json();
       document.title = d.title; $("title").textContent = d.title;
