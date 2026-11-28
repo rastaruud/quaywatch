@@ -11,7 +11,7 @@ PLAIN = (
     "NAME", "TAGLINE", "ACCENT", "LOGO_URL", "USER", "PASS", "PASS_HASH", "EXCLUDE", "RETENTION_DAYS", "HISTORY_DAYS",
     "AUTODISCOVER", "IMAGE_CHECK", "DOCKER_EVENTS", "EXEC", "READONLY", "TRUSTED_PROXIES", "AGENT_MTLS",
     "MAIL_MAX_PER_HOUR", "SESSION_HOURS", "FAIL_RETRIES", "INTERVAL", "DISKS", "EXTRAS",
-    "TLS_CERT", "TLS_KEY", "TLS_CLIENT_CA", "TLS_MIN", "DB", "UPDATE_CHECK", "UPDATE_REPO",
+    "TLS_CERT", "TLS_KEY", "TLS_CLIENT_CA", "TLS_MIN", "DB",
 )
 
 for _k in PLAIN:                                   # plain name -> the spelling the code reads

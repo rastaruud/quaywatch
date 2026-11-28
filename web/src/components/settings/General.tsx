@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useUpdate } from "../../hooks";
 import { api } from "../../api";
 import type { Overview } from "../../types";
 import { Btn, Field, Hint, Intro, Loading, Section, errText, numOr, useLoad, type Notify } from "./kit";
@@ -34,33 +33,10 @@ function Limits({ set, data, notify, onSaved }: { set: Record<string, number>; d
           <Section id="prom" title="Prometheus / Grafana"><Hint>Create a key under <a className="text-accent underline" href="#/settings/keys">API keys</a> and scrape <code>{window.location.origin}/metrics</code>.</Hint></Section>
           <Section id="about" title="About">
             <dl className="m-0 grid grid-cols-[110px_1fr] gap-y-1 text-sm"><dt className="font-semibold">Name</dt><dd className="m-0">{data.name}</dd><dt className="font-semibold">Version</dt><dd className="m-0">{data.version}</dd><dt className="font-semibold">Server time zone</dt><dd className="m-0">{data.tz ?? "?"}</dd></dl>
-            <UpdateRow notify={notify} />
             <Hint>The display name comes from the <code>NAME</code> environment variable (docker-compose.yml).</Hint>
           </Section>
         </div>
       </div>
-    </div>
-  );
-}
-
-function UpdateRow({ notify }: { notify: Notify }) {
-  const { info, check } = useUpdate();
-  const [busy, setBusy] = useState(false);
-  if (!info) return null;
-  if (!info.enabled) return <Hint>Looking for new versions on GitHub is switched off (<code>UPDATE_CHECK: "0"</code>).</Hint>;
-  const run = async () => {
-    setBusy(true);
-    const r = await check();
-    setBusy(false);
-    if (!r) notify("Could not ask GitHub", "err");
-    else if (r.error && !r.latest) notify(`GitHub could not be reached: ${r.error}`, "err");
-    else notify(r.newer ? `Version ${r.latest} is available` : "You run the newest version", "ok");
-  };
-  return (
-    <div className="flex flex-wrap items-center gap-3 text-sm">
-      <span>{info.newer ? <b>Newer version v{info.latest} is available. Consider updating.</b> : info.latest ? `Up to date (newest on GitHub: v${info.latest}).` : "Not checked yet."}</span>
-      {info.newer ? <a className="text-accent underline" href={info.url} target="_blank" rel="noopener noreferrer">What is new</a> : null}
-      <Btn disabled={busy} onClick={() => void run()}>Check now</Btn>
     </div>
   );
 }

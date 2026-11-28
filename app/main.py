@@ -19,7 +19,6 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import alerts, auth, auth_routes, autorestart, backup, common, db, dockerops, dockerwatch, hosts, installers, live, logsearch, maint, notify, oidc, passhash, passkeys, sensors, statuspage, stats, triggers
-from . import updatecheck
 from .common import NAME, TAGLINE, ACCENT, LOGO_URL, BRANDING_DIR, VERSION, audit, ctx as _ctx, hash_token as _hash
 from .auth_routes import guard, login, login_mfa, logout, login_page, LoginIn, public_base, add_key, list_keys, del_key, KeyIn  # noqa: F401
 
@@ -462,17 +461,6 @@ async def health():
 @app.get("/api/brand")
 async def brand():
     return {"name": NAME, "tagline": TAGLINE, "accent": ACCENT, "logo": _logo_url(), "version": VERSION, "sso": oidc.public_info(), "passkeys": passkeys.AVAILABLE}
-
-
-@app.get("/api/update")
-def update_info():
-    """Is a newer Quaywatch version published on GitHub?  (plain def: the lookup may block, FastAPI runs it in a thread)"""
-    return updatecheck.status()
-
-
-@app.post("/api/update/check")
-def update_check():
-    return updatecheck.status(force=True)
 
 
 @app.get("/metrics")

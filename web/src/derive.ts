@@ -14,8 +14,6 @@ export interface Issue {
 
 export interface Group {
   name: string;
-  /** True for a real compose stack (not the catch-all rows). */
-  stack: boolean;
   up: number;
   total: number;
   worst: "down" | "warning" | "up";
@@ -59,7 +57,7 @@ export function buildGroups(devices: Device[]): Group[] {
   const map = new Map<string, Group>();
   for (const d of devices) {
     const name = d.grp ? d.grp : d.source === "docker" ? "Other containers" : "Devices and agents";
-    const g = map.get(name) ?? { name, stack: !!d.grp, up: 0, total: 0, worst: "up" as const };
+    const g = map.get(name) ?? { name, up: 0, total: 0, worst: "up" as const };
     for (const s of d.sensors) {
       if (!s.enabled) continue;
       g.total += 1;

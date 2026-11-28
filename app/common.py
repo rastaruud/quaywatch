@@ -11,20 +11,7 @@ import time
 
 from . import db
 
-def _read_version():
-    """The version lives in the VERSION file at the root of the repository (the image build copies it along)."""
-    from pathlib import Path
-    for f in (Path(__file__).resolve().parent.parent / "VERSION", Path("/srv/VERSION")):
-        try:
-            v = f.read_text().strip()
-            if re.fullmatch(r"\d+(\.\d+){1,3}", v):
-                return v
-        except OSError:
-            pass
-    return "0.0.0"
-
-
-VERSION = _read_version()
+VERSION = "1.6"
 
 
 def env(key, default=""):
