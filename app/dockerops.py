@@ -10,7 +10,7 @@ from typing import Optional
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from . import common, db, sensors
+from . import common, containercfg, db, sensors
 from .common import audit, kv_get, kv_set
 
 EXEC_ENABLED = os.environ.get("DOCKMON_EXEC", "0") in ("1", "true", "yes")
@@ -118,6 +118,7 @@ def recreate(cl, old, image_ref, name):
     body["Image"] = image_ref
     host_cfg = dict(a.get("HostConfig") or {})
     body["HostConfig"] = host_cfg
+    containercfg.adapt(body, old.id)
     nets = (a.get("NetworkSettings") or {}).get("Networks") or {}
     first = host_cfg.get("NetworkMode")
     if first not in nets:

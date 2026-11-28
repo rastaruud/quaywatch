@@ -175,4 +175,5 @@ Maps, scheduled PDF reports and SNMP/WMI sensors are not implemented.
 ## Development
 Backend: `pip install -r requirements.txt && DB=./data/quaywatch.db uvicorn app.main:app --reload --port 8080` (API docs at `/docs`).
 Web interface: `cd web && npm install && npm run dev` (proxies to the backend on :8080), `npm run typecheck`, `npm run build`.
+Tests: `pip install -r requirements.txt pytest httpx && pytest` (the sign-in, 2FA and role tests run through the real API; GitHub runs them on every push).
 Build the image yourself: `docker build -t quaywatch .`
