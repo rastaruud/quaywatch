@@ -145,6 +145,11 @@ See `agent/README.md`. **Agents** page → *Download* gives a ready-to-run `inst
 - **Disk full forecast:** add it to a device that has an agent disk sensor and type that sensor's name (for example `Volume 1`). It fits a straight line through the last days of readings and shows "would be full in about 12 days"; yellow at 14 days, red at 3. It needs about half a day of data first.
 - **Heartbeat for backups:** add a Heartbeat sensor and pick a preset (daily / weekly / hourly). On the sensor page "Show examples" gives ready commands for restic, borg and rsync that report success and failure.
 
+## Backup and records
+- **Settings › Backup & import** exports devices, sensors, notification channels (without secrets), mail rules, maintenance windows, Docker hosts and settings as one file, and imports it again on another installation. User accounts, passwords, API keys, tokens and certificates are deliberately not in the file; heartbeat URLs change on a new installation because they are derived from that installation's secret.
+- **Audit log download:** Events › Audit log has CSV (Excel) and JSON buttons for the last 90 days (also for a single search).
+- **Weekly image update list:** Settings › Mail › Weekly image update list.
+
 ## Fewer alerts
 - **Flapping:** a sensor that changes state 6 times within 30 minutes sends one "is flapping" message instead of one per change; the changes are still logged in Events (marked) and a "stable again" message follows after 15 quiet minutes.
 - **Grouping:** 4 or more alerts within 15 seconds (a host or network outage) arrive as one summary message and one mail per recipient list.

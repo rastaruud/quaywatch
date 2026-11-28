@@ -250,6 +250,7 @@ async def scheduler():
             if now - last_digest > 60:
                 last_digest = now
                 spawn(alerts.maybe_send_digest())
+                spawn(alerts.maybe_send_updates())
                 spawn(noise.check_stable())
                 spawn(dockerops.run_scheduled(_notify_info, _after_action))
             if now - last_purge > 3600:
@@ -827,6 +828,26 @@ async def audit_log(limit: int = 200, q: str = ""):
         return db.q("SELECT * FROM audit WHERE action LIKE ? OR target LIKE ? OR detail LIKE ? OR user LIKE ? ORDER BY ts DESC LIMIT ?",
                     (like, like, like, like, limit))
     return db.q("SELECT * FROM audit ORDER BY ts DESC LIMIT ?", (limit,))
+
+
+@app.get("/api/audit/export")
+async def audit_export(fmt: str = "csv", days: int = 90, q: str = ""):
+    """The audit log as a file download (csv or json), newest first, at most 50 000 rows."""
+    from . import auditexport
+    if fmt not in ("csv", "json"):
+        raise HTTPException(400, "fmt must be csv or json")
+    since = time.time() - max(1, min(days, 3650)) * 86400
+    sql, args = "SELECT * FROM audit WHERE ts>=?", [since]
+    if q.strip():
+        like = "%" + q.strip().replace("%", "").replace("_", "") + "%"
+        sql += " AND (action LIKE ? OR target LIKE ? OR detail LIKE ? OR user LIKE ?)"
+        args += [like] * 4
+    rows = db.q(sql + " ORDER BY ts DESC LIMIT 50000", tuple(args))
+    audit("audit log exported", fmt, f"{len(rows)} rows")
+    body = auditexport.to_csv(rows) if fmt == "csv" else auditexport.to_json(rows)
+    stamp = time.strftime("%Y%m%d-%H%M")
+    return Response(body, media_type="text/csv; charset=utf-8" if fmt == "csv" else "application/json",
+                    headers={"Content-Disposition": f'attachment; filename="{common.name().lower()}-audit-{stamp}.{fmt}"', "Cache-Control": "no-store"})
 
 
 @app.post("/api/discover")

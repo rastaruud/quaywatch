@@ -13,8 +13,14 @@ export function AuditPanel({ rev }: { rev: number }) {
     }, q ? 300 : 0);
     return () => window.clearTimeout(id);
   }, [q, rev]);
+  const qs = q.trim() ? "&q=" + encodeURIComponent(q.trim()) : "";
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted">Download the log{q.trim() ? " (this search)" : ""} for the last 90 days:</span>
+        <a className="btn" href={`/api/audit/export?fmt=csv${qs}`} download>CSV (Excel)</a>
+        <a className="btn" href={`/api/audit/export?fmt=json${qs}`} download>JSON</a>
+      </div>
       <input type="search" aria-label="Search the audit log" placeholder="Search user, action, target or detail" value={q} onChange={(e: ChangeEvent<HTMLInputElement>) => setQ(e.target.value)} className="h-10 w-full rounded-lg border border-line bg-panel px-3 text-sm md:max-w-sm" />
       {error ? <div role="alert" className="card p-4 text-sm text-down-fg">{error}</div> : null}
       {rows && !rows.length ? <div className="card p-6 text-center text-sm text-muted">Nothing recorded{q ? " for this search" : " yet"}.</div> : null}

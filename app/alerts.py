@@ -234,6 +234,96 @@ async def maybe_send_digest(now=None):
     return True
 
 
+# --------------------------------------------------- image update digest ----
+def pending_updates():
+    """[(container/device name, message)] of every enabled image-update sensor that reports a newer image."""
+    return [(r["dn"], r["message"] or "") for r in db.q(
+        "SELECT d.name AS dn, s.message FROM sensors s JOIN devices d ON d.id=s.device_id "
+        "WHERE s.type='docker_image' AND s.enabled=1 AND s.status='warning' ORDER BY d.name COLLATE NOCASE")]
+
+
+def build_updates_digest():
+    """(title, text) or None when nothing is waiting."""
+    items = pending_updates()
+    if not items:
+        return None
+    lines = [f"- {n}" + (f": {m}" if m else "") for n, m in items[:40]]
+    if len(items) > 40:
+        lines.append(f"... and {len(items) - 40} more")
+    text = "\n".join(lines) + (f"\n\n{base_url()}" if base_url() else "")
+    return f"{len(items)} container image update{'s' if len(items) != 1 else ''} waiting", text
+
+
+def updates_due(now=None):
+    """True when the update digest should go out now (once per chosen weekday, after the chosen hour)."""
+    if kv_get("updates_mode", "off") != "weekly":
+        return False
+    now = now or time.time()
+    lt = time.localtime(now)
+    try:
+        day, hour = int(kv_get("updates_day", "0")), int(kv_get("updates_hour", "8"))
+    except ValueError:
+        day, hour = 0, 8
+    if lt.tm_wday != day or lt.tm_hour < hour:
+        return False
+    return kv_get("updates_last") != time.strftime("%Y-%m-%d", lt)
+
+
+async def maybe_send_updates(now=None):
+    """Sends the digest to every notification channel and, if mail is set up, to the summary-mail recipients."""
+    if not updates_due(now):
+        return False
+    kv_set("updates_last", time.strftime("%Y-%m-%d", time.localtime(now or time.time())))      # mark first: never twice a day
+    built = build_updates_digest()
+    if not built:
+        return False
+    title, text = built
+    from . import notify
+    try:
+        await notify.dispatch_info(common.name(), title, text)
+    except Exception as e:
+        print(f"[alerts] update digest (channels) failed: {e}", flush=True)
+    to = kv_get("digest_to")
+    if mailer.configured() and mailer.split_recipients(to):
+        try:
+            await asyncio.to_thread(mailer.send_mail, to, f"[{common.name()}] {title}", text)
+        except Exception as e:
+            print(f"[alerts] update digest (mail) failed: {e}", flush=True)
+    audit("update digest sent", title, who="system", ip="")
+    return True
+
+
+class UpdatesDigestIn(BaseModel):
+    mode: str = "off"
+    day: int = Field(default=0, ge=0, le=6)
+    hour: int = Field(default=8, ge=0, le=23)
+
+
+async def get_updates_digest():
+    return {"mode": kv_get("updates_mode", "off"), "day": int(kv_get("updates_day", "0") or 0), "hour": int(kv_get("updates_hour", "8") or 8),
+            "waiting": len(pending_updates())}
+
+
+async def put_updates_digest(b: UpdatesDigestIn):
+    if b.mode not in ("off", "weekly"):
+        raise HTTPException(400, "mode must be off or weekly")
+    kv_set("updates_mode", b.mode)
+    kv_set("updates_day", b.day)
+    kv_set("updates_hour", b.hour)
+    audit("settings changed", "update digest", b.mode)
+    return await get_updates_digest()
+
+
+async def send_updates_now():
+    """Sends the digest right away (test), regardless of the schedule."""
+    built = build_updates_digest()
+    if not built:
+        return {"sent": False, "message": "No image updates are waiting."}
+    from . import notify
+    await notify.dispatch_info(common.name(), *built)
+    return {"sent": True, "message": built[0]}
+
+
 # ------------------------------------------------------------------ routes ----
 class RuleIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
@@ -432,4 +522,7 @@ def register(app):
     app.put("/api/mail/digest")(put_digest)
     app.post("/api/mail/digest-test")(test_digest)
     app.put("/api/mail/base-url")(put_base_url)
+    app.get("/api/mail/updates-digest")(get_updates_digest)
+    app.put("/api/mail/updates-digest")(put_updates_digest)
+    app.post("/api/mail/updates-digest/send")(send_updates_now)
     app.post("/api/sensors/{sid}/ack")(ack_sensor)

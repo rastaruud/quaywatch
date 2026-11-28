@@ -2,6 +2,11 @@
 
 Newest first. The release notes on GitHub are taken from the section with the same version number.
 
+## 1.7.0
+- **Audit log download** (CSV for Excel, JSON) from Events > Audit log, optionally only the current search. Cells that start with `=`, `+`, `-` or `@` are neutralised so a spreadsheet never runs them as a formula.
+- **Weekly image update list:** one message with every container that has a newer image waiting, sent to all notification channels (and by mail when set up). Settings > Mail > Weekly image update list; nothing is sent when nothing is waiting.
+- **Configuration backup** now also contains the settings from Settings > General (name, tagline, accent, retention) and the alert-noise limits, and the update list schedule.
+
 ## 1.6.2
 - `tools/push-latest.sh`: Mac helper that pushes the newest downloaded step zip to GitHub with its own commit message.
 - Releases are created automatically: raise `VERSION`, push `main`, done (no tag needed). Every version also gets its own image tag, e.g. `:1.6.2`.

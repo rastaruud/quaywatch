@@ -4,6 +4,7 @@ import type { Device } from "../../types";
 import { Area, Badge, Btn, Check, CheckList, Field, FormModal, Hint, Intro, Loading, Section, Select, Switch, Table, errText, numOr, useLoad, type Notify } from "./kit";
 
 interface Smtp { configured: boolean; host: string; port: number; security: string; user: string; password: string; from_addr: string; verify: boolean }
+interface UpdDigest { mode: string; day: number; hour: number; waiting: number }
 interface Digest { mode: string; to: string; hour: number; base_url: string }
 interface Rule { id: number; name: string; enabled: boolean; scope: string; scope_value: string; states: string; recipients: string; delay_min: number; cooldown_min: number; escalate_min: number; escalate_to: string; subject: string; body: string }
 const PLACEHOLDERS = ["name", "device", "sensor", "old", "new", "STATE", "message", "time", "url", "value", "type", "stack", "tags", "duration"];
@@ -15,8 +16,9 @@ export function MailTab({ devices, types, notify }: { devices: Device[]; types: 
   const smtp = useLoad<Smtp>("/api/smtp");
   const dig = useLoad<Digest>("/api/mail/digest");
   const rules = useLoad<Rule[]>("/api/alert-rules");
+  const upd = useLoad<UpdDigest>("/api/mail/updates-digest");
   const [edit, setEdit] = useState<Rule | "new" | null>(null);
-  if (!smtp.data || !dig.data || !rules.data) return <Loading error={smtp.error || dig.error || rules.error} />;
+  if (!smtp.data || !dig.data || !rules.data || !upd.data) return <Loading error={smtp.error || dig.error || rules.error} />;
   const toggle = async (r: Rule) => { try { await api(`/api/alert-rules/${r.id}`, "PUT", { ...r, enabled: !r.enabled }); await rules.reload(); } catch (e) { notify(errText(e), "err"); } };
   const test = async (r: Rule) => { try { const x = await api<{ to: string }>(`/api/alert-rules/${r.id}/test`, "POST"); notify(`Test mail sent to ${x.to}`, "ok"); } catch (e) { notify(errText(e), "err"); } };
   const del = async (r: Rule) => { if (!window.confirm(`Delete the rule "${r.name}"?`)) return; try { await api(`/api/alert-rules/${r.id}`, "DELETE"); await rules.reload(); } catch (e) { notify(errText(e), "err"); } };
@@ -28,6 +30,7 @@ export function MailTab({ devices, types, notify }: { devices: Device[]; types: 
         <div className="flex flex-col gap-4">
           <BaseBox dig={dig.data} notify={notify} />
           <DigestBox dig={dig.data} notify={notify} />
+          <UpdatesBox upd={upd.data} notify={notify} />
         </div>
       </div>
       <div className="flex items-center gap-3"><h2 className="m-0 flex-1 text-[15px] font-bold">Alert rules</h2><Btn kind="primary" onClick={() => setEdit("new")}>Add rule</Btn></div>
@@ -90,6 +93,28 @@ function DigestBox({ dig, notify }: { dig: Digest; notify: Notify }) {
       <Field label="Recipients (comma separated)" value={to} onChange={setTo} placeholder="you@example.com, team@example.com" />
       <Select label="At (server time)" value={hour} onChange={(v) => setHour(Number(v))} options={Array.from({ length: 24 }, (_, h) => [h, `${String(h).padStart(2, "0")}:00`] as [number, string])} />
       <div className="flex gap-2"><Btn kind="primary" onClick={() => void save()}>Save</Btn><Btn onClick={() => void test()}>Send a sample now</Btn></div>
+    </Section>
+  );
+}
+
+function UpdatesBox({ upd, notify }: { upd: UpdDigest; notify: Notify }) {
+  const [mode, setMode] = useState(upd.mode);
+  const [day, setDay] = useState(upd.day);
+  const [hour, setHour] = useState(upd.hour);
+  const save = async () => { try { await api("/api/mail/updates-digest", "PUT", { mode, day, hour }); notify("Saved", "ok"); } catch (e) { notify(errText(e), "err"); } };
+  const now = async () => { try { const r = await api<{ sent: boolean; message: string }>("/api/mail/updates-digest/send", "POST"); notify(r.sent ? `Sent: ${r.message}` : r.message, "ok"); } catch (e) { notify(errText(e), "err"); } };
+  const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  return (
+    <Section id="updates-digest" title="Weekly image update list">
+      <Hint>One message with all containers that have a newer image waiting ({upd.waiting} right now), instead of looking at the Updates chip. It goes to every notification channel (ntfy, Telegram …) and, when mail is set up, to the summary-mail recipients above. Nothing is sent when no update is waiting.</Hint>
+      <Select label="Send" value={mode} onChange={setMode} options={[["off", "Never"], ["weekly", "Once a week"]]} />
+      {mode === "weekly" ? (
+        <div className="grid grid-cols-2 gap-3">
+          <Select label="On" value={day} onChange={(v) => setDay(Number(v))} options={days.map((d, i) => [i, d] as [number, string])} />
+          <Select label="At (server time)" value={hour} onChange={(v) => setHour(Number(v))} options={Array.from({ length: 24 }, (_, h) => [h, `${String(h).padStart(2, "0")}:00`] as [number, string])} />
+        </div>
+      ) : null}
+      <div className="flex gap-2"><Btn kind="primary" onClick={() => void save()}>Save</Btn><Btn onClick={() => void now()}>Send the list now</Btn></div>
     </Section>
   );
 }
