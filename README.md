@@ -140,6 +140,12 @@ See `agent/README.md`. **Agents** page → *Download* gives a ready-to-run `inst
 | `TLS_MIN` / `TLS_CLIENT_CA` | `1.3` / empty | Minimum TLS version; CA for mandatory client certificates |
 | `DOCKER_HOST` | unix socket | Use e.g. `tcp://host:2375` to monitor a remote engine |
 
+## Fewer alerts
+- **Flapping:** a sensor that changes state 6 times within 30 minutes sends one "is flapping" message instead of one per change; the changes are still logged in Events (marked) and a "stable again" message follows after 15 quiet minutes.
+- **Grouping:** 4 or more alerts within 15 seconds (a host or network outage) arrive as one summary message and one mail per recipient list.
+- Devices with a parent (host, router) already hold back alerts while the parent is down.
+- Both limits are set in **Settings › General › Fewer alerts** (0 switches a feature off). Restart loops of containers are reported by the container's own status sensor.
+
 ## Roles
 | Role | May |
 |---|---|
