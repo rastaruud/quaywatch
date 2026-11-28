@@ -2,6 +2,10 @@
 
 Newest first. The release notes on GitHub are taken from the section with the same version number.
 
+## 1.6.2
+- `tools/push-latest.sh`: Mac helper that pushes the newest downloaded step zip to GitHub with its own commit message.
+- Releases are created automatically: raise `VERSION`, push `main`, done (no tag needed). Every version also gets its own image tag, e.g. `:1.6.2`.
+
 ## 1.6.1
 - The update notice is shorter (no Portainer hint).
 - Pushing a version tag now creates a GitHub release automatically (text from this file).

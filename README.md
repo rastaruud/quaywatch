@@ -66,7 +66,7 @@ Your data lives in the `quaywatch-data` volume, so it survives updates.
 5. Set up notifications under **Settings › Notifications** and **Settings › Mail**.
 
 ## Versions and updates
-The version is the number in the `VERSION` file. Raise it with every release you publish (for example `1.2.3`); the footer, the Settings › General page and `/metrics` show it, and Quaywatch compares it with the `VERSION` file on GitHub (`main`) and shows "Newer version detected - consider updating" when GitHub is ahead. To publish a release (it appears on the Releases page with the text from `CHANGELOG.md` and gives a pinned image tag `:1.2.3`): add a section `## 1.2.3` to `CHANGELOG.md`, push `main`, then `git tag v1.2.3 && git push origin v1.2.3` (the tag must match `VERSION`).
+The version is the number in the `VERSION` file. Raise it with every release you publish (for example `1.2.3`); the footer, the Settings › General page and `/metrics` show it, and Quaywatch compares it with the `VERSION` file on GitHub (`main`) and shows "Newer version detected - consider updating" when GitHub is ahead. To publish a release: raise the number in `VERSION` (optionally add a section `## 1.2.3` to `CHANGELOG.md`) and push `main`. GitHub Actions creates the release `v1.2.3` on the Releases page (text from `CHANGELOG.md`, otherwise the list of commits since the last release) and the image gets the pinned tag `:1.2.3` besides `:latest`.
 
 ## Publishing your own image
 The repository contains a GitHub Actions workflow (`.github/workflows/docker.yml`). Every push to `main` builds the image and publishes it to GitHub Container Registry; a tag such as `v1.2.3` also publishes `1.2.3`, `1.2` and `latest`. Nothing to configure beyond the repository itself.
