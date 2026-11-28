@@ -41,6 +41,8 @@ export interface Device {
   auto_update?: string;
 }
 
+export interface UpdateInfo { enabled: boolean; current: string; latest: string | null; newer: boolean; checked: number | null; error: string; url: string }
+
 export interface Overview {
   counts: Record<string, number>;
   devices: Device[];

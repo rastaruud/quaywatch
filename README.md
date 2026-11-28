@@ -65,6 +65,9 @@ Your data lives in the `quaywatch-data` volume, so it survives updates.
 4. Install the agent on a NAS or server: **Agents** page (see below).
 5. Set up notifications under **Settings › Notifications** and **Settings › Mail**.
 
+## Versions and updates
+The version is the number in the `VERSION` file. Raise it with every release you publish (for example `1.2.3`); the footer, the Settings › General page and `/metrics` show it, and Quaywatch compares it with the `VERSION` file on GitHub (`main`) and shows "Newer version detected - consider updating" when GitHub is ahead. Optionally publish a tag `v1.2.3` (it must match `VERSION`) to get a pinned image tag `:1.2.3`.
+
 ## Publishing your own image
 The repository contains a GitHub Actions workflow (`.github/workflows/docker.yml`). Every push to `main` builds the image and publishes it to GitHub Container Registry; a tag such as `v1.2.3` also publishes `1.2.3`, `1.2` and `latest`. Nothing to configure beyond the repository itself.
 
@@ -127,6 +130,8 @@ See `agent/README.md`. **Agents** page → *Download* gives a ready-to-run `inst
 | `EXEC` | `0` | `1` = allow the container shell (admins only) |
 | `TRUSTED_PROXIES` | private ranges | Proxies whose `X-Forwarded-For` / `X-SSL-Client-Verify` are believed |
 | `AGENT_MTLS` | `0` | `1` = agent reports need a verified client certificate (from the proxy) |
+| `UPDATE_CHECK` | `1` | `0` = never look on GitHub for a newer Quaywatch version (one small request every 6 hours, nothing about you is sent) |
+| `UPDATE_REPO` | `rastaruud/quaywatch` | GitHub repository whose `VERSION` file is compared with the running version |
 | `MAIL_MAX_PER_HOUR` | `120` | Rate limit for alert e-mails |
 | `HOST` / `PORT` | `0.0.0.0` / `8080` | Listen address for `python -m app.serve` |
 | `TLS_CERT` / `TLS_KEY` | empty | Serve HTTPS directly (`python -m app.serve`), TLS 1.3 by default |

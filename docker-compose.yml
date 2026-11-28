@@ -33,6 +33,7 @@ services:
       # EXEC: "1"                     # allow the container shell for admins (off by default)
       # TRUSTED_PROXIES: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"   # your reverse proxy
       # AGENT_MTLS: "1"               # agents must present a client certificate (verified by the proxy)
+      # UPDATE_CHECK: "0"            # do not look on GitHub for a newer Quaywatch version (on by default)
       # MAIL_MAX_PER_HOUR: "120"
       #
       # Serve HTTPS (TLS 1.3) directly - see docs/tls.md; also mount ./certs:/certs:ro and publish 8443:
