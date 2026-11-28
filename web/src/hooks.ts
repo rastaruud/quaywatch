@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { applyTheme, getTheme, hexToRgb } from "./theme";
-import type { Brand, EventRow, History, HistoryPoint, LinkState, Overview } from "./types";
+import type { UpdateInfo, Brand, EventRow, History, HistoryPoint, LinkState, Overview } from "./types";
 
 const POLL_NO_WS = 10_000;      // reload this often while the WebSocket is not connected
 const POLL_WITH_WS = 60_000;    // safety net while it is connected
@@ -197,4 +197,20 @@ export function useHashParts(): string[] {
     return () => window.removeEventListener("hashchange", on);
   }, []);
   return p;
+}
+
+/** Is a newer Quaywatch version published on GitHub?  Asked once, then every 30 minutes (the server caches for 6 hours). */
+export function useUpdate(): { info: UpdateInfo | null; check: () => Promise<UpdateInfo | null> } {
+  const [info, setInfo] = useState<UpdateInfo | null>(null);
+  const check = useCallback(async () => {
+    try { const r = await api<UpdateInfo>("/api/update/check", "POST"); setInfo(r); return r; } catch { return null; }
+  }, []);
+  useEffect(() => {
+    let live = true;
+    const get = () => { api<UpdateInfo>("/api/update").then((r) => { if (live) setInfo(r); }).catch(() => undefined); };
+    get();
+    const id = window.setInterval(get, 30 * 60_000);
+    return () => { live = false; window.clearInterval(id); };
+  }, []);
+  return { info, check };
 }

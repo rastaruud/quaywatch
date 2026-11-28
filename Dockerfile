@@ -16,6 +16,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends iputils-ping tz
 WORKDIR /srv
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+COPY VERSION ./VERSION
 COPY app ./app
 COPY static ./static
 COPY --from=web /web/dist ./web/dist

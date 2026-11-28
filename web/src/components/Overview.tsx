@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { api } from "../api";
 import { buildGroups, isContainer, issueTitle, type Issue } from "../derive";
-import { useEvents } from "../hooks";
+import { useEvents, useUpdate } from "../hooks";
 import { ago, dur } from "../time";
 import type { LinkState, Overview, Sensor } from "../types";
 import { MaintPanel } from "./MaintPanel";
+import { UpdateNotice } from "./UpdateNotice";
 import { Icon, KIND, Panel, Spark } from "./ui";
 
 type Notify = (msg: string, tone: "ok" | "err") => void;
@@ -122,6 +123,7 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
   const list = issues.filter((i) => i !== banner);
   const groups = useMemo(() => buildGroups(data.devices), [data.devices]);
   const events = useEvents(rev);
+  const { info: update } = useUpdate();
   const c = data.counts;
   const total = (c.up ?? 0) + (c.warning ?? 0) + (c.down ?? 0) + (c.unknown ?? 0);
   const inMaint = data.devices.filter((d) => d.maint).length;
@@ -136,6 +138,7 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
 
   return (
     <div className="flex flex-col gap-5">
+      <UpdateNotice info={update} />
       <div className="flex gap-2 md:flex-wrap" role="group" aria-label="State summary">
         <Chip label="Down" n={c.down ?? 0} tone="border-down-line bg-down-bg text-down-fg" active={stateView === "down"} onClick={() => toggleState("down")} />
         <Chip label="Warning" n={c.warning ?? 0} tone="border-warn-line bg-warn-bg text-warn-fg" active={stateView === "warning"} onClick={() => toggleState("warning")} />
@@ -200,13 +203,14 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
         <div className="min-w-0 flex-[3_1_340px]">
           <Panel id="groups-h" title={issues.length ? "Stacks and devices" : "Everything is fine"} sub={`${c.up ?? 0} of ${total} sensors up`}>
             {groups.length === 0 ? <div className="text-sm text-muted">No sensors yet.</div> : groups.map((g) => (
-              <div key={g.name} className="flex items-center gap-3 border-t border-line py-2.5 text-sm">
+              <a key={g.name} href={g.stack ? `#/manage?stack=${encodeURIComponent(g.name)}` : "#/manage"} className="flex items-center gap-3 border-t border-line py-2.5 text-sm hover:bg-page" title={g.stack ? `Show the devices of stack ${g.name}` : "Show all devices"}>
                 <span className="w-[140px] shrink-0 truncate font-semibold" title={g.name}>{g.name}</span>
                 <span className="h-2 flex-1 overflow-hidden rounded bg-line" role="img" aria-label={`${g.up} of ${g.total} up`}>
                   <span className={`block h-2 ${g.worst === "down" ? "bg-down-solid" : g.worst === "warning" ? "bg-warn-solid" : "bg-up-solid"}`} style={{ width: `${Math.round((g.up / g.total) * 100)}%` }} />
                 </span>
                 <span className="w-14 shrink-0 text-right text-[13px] text-muted">{g.up} / {g.total}</span>
-              </div>
+                <span aria-hidden="true" className="text-muted">›</span>
+              </a>
             ))}
           </Panel>
         </div>
@@ -227,7 +231,7 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
       </div>
 
       <div className="text-xs text-muted">
-        {link === "live" ? "Live: changes appear within a second." : link === "polling" ? "Updating every 10 seconds (live connection not available)." : "Waiting for the connection…"} · {data.name} v{data.version}
+        {link === "live" ? "Live: changes appear within a second." : link === "polling" ? "Updating every 10 seconds (live connection not available)." : "Waiting for the connection…"} · {data.name} v{data.version}{update?.newer && update.latest ? <> · <a className="font-semibold text-accent underline" href={update.url} target="_blank" rel="noopener noreferrer">v{update.latest} is available</a></> : null}
       </div>
     </div>
   );

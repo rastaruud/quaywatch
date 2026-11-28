@@ -26,10 +26,16 @@ const ACTIONS: Action[] = [
   { id: "delete", label: "Delete …", ask: "", danger: true, admin: true },
 ];
 
+/** "#/manage?stack=media" -> "media" (used by the stack rows on the overview). */
+function stackFromHash(): string {
+  const m = /[?&]stack=([^&]*)/.exec(window.location.hash);
+  return m ? decodeURIComponent(m[1]) : "";
+}
+
 export function ManagePage({ devices, role, notify, reload }: { devices: Device[]; role: Role; notify: Notify; reload: () => void }) {
   const [adding, setAdding] = useState(false);
   const [q, setQ] = useState("");
-  const [stack, setStack] = useState("");
+  const [stack, setStack] = useState(() => stackFromHash());
   const [onlyMaint, setOnlyMaint] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "status", dir: 1 });
   const [sel, setSel] = useState<Set<number>>(new Set());
