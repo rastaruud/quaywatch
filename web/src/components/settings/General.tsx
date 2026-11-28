@@ -67,14 +67,14 @@ function UpdateRow({ notify }: { notify: Notify }) {
 }
 
 interface GeneralInfo {
-  name: string; tagline: string; accent: string; retention_days: string; history_days: string;
-  defaults: { name: string; tagline: string; accent: string; retention_days: number; history_days: number };
+  name: string; tagline: string; accent: string; retention_days: string; history_days: string; flap_changes: string; flap_minutes: string; group_min: string;
+  defaults: { name: string; tagline: string; accent: string; retention_days: number; history_days: number; flap_changes: number; flap_minutes: number; group_min: number };
 }
 
 function Identity({ notify }: { notify: Notify }) {
   const { data, error } = useLoad<GeneralInfo>("/api/general");
   if (!data) return <Loading error={error} />;
-  return <IdentityForm info={data} notify={notify} />;
+  return <><IdentityForm info={data} notify={notify} /><NoiseForm info={data} notify={notify} /></>;
 }
 
 function IdentityForm({ info, notify }: { info: GeneralInfo; notify: Notify }) {
@@ -103,6 +103,28 @@ function IdentityForm({ info, notify }: { info: GeneralInfo; notify: Notify }) {
         <div className="hidden md:block" />
         <Field label="Keep readings (days)" type="number" min={1} max={3650} value={f.retention_days} placeholder={String(d.retention_days)} onChange={(v) => setF({ ...f, retention_days: v })} hint="Raw measurements for the short graphs." />
         <Field label="Keep long-term history (days)" type="number" min={7} max={3650} value={f.history_days} placeholder={String(d.history_days)} onChange={(v) => setF({ ...f, history_days: v })} hint="Hourly averages for the 30-day and longer graphs." />
+      </div>
+      <div><Btn kind="primary" disabled={busy} onClick={() => void save()}>Save</Btn></div>
+    </Section>
+  );
+}
+
+function NoiseForm({ info, notify }: { info: GeneralInfo; notify: Notify }) {
+  const [f, setF] = useState({ flap_changes: info.flap_changes, flap_minutes: info.flap_minutes, group_min: info.group_min });
+  const [busy, setBusy] = useState(false);
+  const d = info.defaults;
+  const save = async () => {
+    setBusy(true);
+    try { await api("/api/general", "PUT", f); notify("Saved", "ok"); } catch (e) { notify(errText(e), "err"); }
+    setBusy(false);
+  };
+  return (
+    <Section id="noise" title="Fewer alerts">
+      <Hint>Two ways to keep alerts useful. A sensor that keeps switching between OK and problem sends one message ("flapping") instead of one per change; many problems at the same moment (a host going down, a network outage) arrive as one summary. Empty fields use the default shown.</Hint>
+      <div className="grid gap-3 md:grid-cols-3">
+        <Field label="Flapping: changes" type="number" min={0} max={50} value={f.flap_changes} placeholder={String(d.flap_changes)} onChange={(v) => setF({ ...f, flap_changes: v })} hint="State changes that make a sensor flap. 0 = off." />
+        <Field label="Flapping: within minutes" type="number" min={5} max={240} value={f.flap_minutes} placeholder={String(d.flap_minutes)} onChange={(v) => setF({ ...f, flap_minutes: v })} />
+        <Field label="Group alerts from" type="number" min={0} max={50} value={f.group_min} placeholder={String(d.group_min)} onChange={(v) => setF({ ...f, group_min: v })} hint="This many alerts within 15 seconds become one summary. 0 = off." />
       </div>
       <div><Btn kind="primary" disabled={busy} onClick={() => void save()}>Save</Btn></div>
     </Section>

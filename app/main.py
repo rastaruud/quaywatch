@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import alerts, auth, auth_routes, autorestart, backup, common, db, dockerops, dockerwatch, hosts, installers, live, logsearch, maint, notify, oidc, passhash, passkeys, sensors, statuspage, stats, triggers
-from . import updatecheck
+from . import noise, updatecheck
 from .common import NAME, TAGLINE, ACCENT, LOGO_URL, BRANDING_DIR, VERSION, audit, ctx as _ctx, hash_token as _hash
 from .auth_routes import guard, login, login_mfa, logout, login_page, LoginIn, public_base, add_key, list_keys, del_key, KeyIn  # noqa: F401
 
@@ -92,8 +92,13 @@ async def apply_result(s, device, res: sensors.Result):
         db.x("UPDATE sensors SET ack_by='', ack_ts=NULL WHERE id=?", (s["id"],))       # a new state needs a new acknowledgement
         # notify: problems always; recovery only when coming back from a problem; never during maintenance or while a parent device is down
         if not mw and not par and (status in ("warning", "down") or (status == "up" and old in ("warning", "down"))):
-            spawn(notify.dispatch(ev))
-            spawn(alerts.on_change(ev, device, {**s, "status": status, "value": res.value, "unit": unit, "message": msg, "since": since}))
+            flap = noise.note_change(s["id"], s["name"], now)
+            if flap == "quiet":
+                db.x("UPDATE events SET message=message||' [flapping: alert held back]' WHERE ts=? AND sensor_id=?", (now, s["id"]))
+            else:
+                if flap == "start":
+                    spawn(noise.flap_started(ev))
+                spawn(noise.submit(ev, device, {**s, "status": status, "value": res.value, "unit": unit, "message": msg, "since": since}))
     if s["type"] == "docker_status" and device.get("autorestart") and device.get("ext_id"):
         spawn(autorestart.consider(device, status, res.meta, since, restart_container, _notify_info, _audit_auto))
 
@@ -245,6 +250,7 @@ async def scheduler():
             if now - last_digest > 60:
                 last_digest = now
                 spawn(alerts.maybe_send_digest())
+                spawn(noise.check_stable())
                 spawn(dockerops.run_scheduled(_notify_info, _after_action))
             if now - last_purge > 3600:
                 last_purge = now
@@ -1117,8 +1123,10 @@ async def read_general():
     """Name, look and retention: what is stored in the database, and what docker-compose.yml would give."""
     return {"name": common.kv_get("ui_name"), "tagline": common.kv_get("ui_tagline"), "accent": common.kv_get("ui_accent"),
             "retention_days": common.kv_get("ui_retention_days"), "history_days": common.kv_get("ui_history_days"),
+            "flap_changes": common.kv_get("ui_flap_changes"), "flap_minutes": common.kv_get("ui_flap_minutes"), "group_min": common.kv_get("ui_group_min"),
             "defaults": {"name": common.NAME, "tagline": common.TAGLINE, "accent": common.ACCENT,
-                         "retention_days": common._days("-", "RETENTION_DAYS", 30), "history_days": common._days("-", "HISTORY_DAYS", 365)},
+                         "retention_days": common._days("-", "RETENTION_DAYS", 30), "history_days": common._days("-", "HISTORY_DAYS", 365),
+                         "flap_changes": 6, "flap_minutes": 30, "group_min": 4},
             "in_use": {"name": common.name(), "tagline": common.tagline(), "accent": common.accent(),
                        "retention_days": common.retention_days(), "history_days": common.history_days()}}
 
@@ -1127,7 +1135,7 @@ async def read_general():
 async def write_general(body: dict):
     """Empty text = remove the override (docker-compose.yml applies again)."""
     out = {}
-    for k in ("name", "tagline", "accent", "retention_days", "history_days"):
+    for k in ("name", "tagline", "accent", "retention_days", "history_days", "flap_changes", "flap_minutes", "group_min"):
         if k not in body:
             continue
         v = str(body[k] if body[k] is not None else "").strip()
@@ -1146,9 +1154,9 @@ async def write_general(body: dict):
                     n = float(v)
                 except ValueError:
                     raise HTTPException(400, f"{k.replace('_', ' ')} must be a number")
-                lo, hi = (1, 3650) if k == "retention_days" else (7, 3650)
+                lo, hi = {"retention_days": (1, 3650), "history_days": (7, 3650), "flap_changes": (0, 50), "flap_minutes": (5, 240), "group_min": (0, 50)}[k]
                 if not lo <= n <= hi:
-                    raise HTTPException(400, f"{k.replace('_', ' ')} must be between {lo} and {hi} days")
+                    raise HTTPException(400, f"{k.replace('_', ' ')} must be between {lo} and {hi}")
                 v = str(int(n)) if n == int(n) else str(n)
         out[k] = v
     for k, v in out.items():
