@@ -63,7 +63,7 @@ export function Sidebar({ brand, role, user, auth, attention, route }: { brand: 
         >
           <Icon name={n.icon} />
           <span className="flex-1">{n.label}</span>
-          {n.label === "Overview" && attention > 0 ? <span className="rounded-full bg-[#E5484D] px-2 py-0.5 text-[11px] font-bold">{attention}</span> : null}
+          {n.label === "Overview" && attention > 0 ? <span className="rounded-full bg-[#C83238] px-2 py-0.5 text-[11px] font-bold">{attention}</span> : null}
         </a>
       ))}
       <div className="flex-1" />
@@ -152,7 +152,7 @@ export function MobileHeader({ brand, attention }: { brand: Brand; attention: nu
       <span className="flex-1 truncate text-lg font-bold"><Wordmark name={brand.name} onNav /></span>
       <a href="#attention" aria-label={attention ? `${attention} items need attention` : "Nothing needs attention"} className="relative flex h-11 w-11 items-center justify-center rounded-lg">
         <Icon name="bell" size={22} />
-        {attention > 0 ? <span className="absolute right-1 top-1.5 rounded-full bg-[#E5484D] px-1.5 text-[10px] font-bold">{attention}</span> : null}
+        {attention > 0 ? <span className="absolute right-1 top-1.5 rounded-full bg-[#C83238] px-1.5 text-[10px] font-bold">{attention}</span> : null}
       </a>
     </header>
   );

@@ -14,7 +14,7 @@ function browserName(ua: string): string {
   return b + (o ? " on " + o : "");
 }
 const Box = ({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) => (
-  <section aria-label={title} className="card flex flex-col gap-3 p-4"><div className="flex flex-wrap items-center gap-2"><h3 className="m-0 flex-1 text-base font-bold">{title}</h3>{aside}</div>{children}</section>
+  <section aria-label={title} className="card flex flex-col gap-3 p-4"><div className="flex flex-wrap items-center gap-2"><h2 className="m-0 flex-1 text-base font-bold">{title}</h2>{aside}</div>{children}</section>
 );
 
 export function AccountPage({ now, notify }: { now: number; notify: Notify }) {

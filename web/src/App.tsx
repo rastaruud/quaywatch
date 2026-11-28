@@ -43,6 +43,7 @@ export default function App() {
         <MobileHeader brand={brand} attention={attention} />
         <StaleStrip link={link} />
         <main className="flex-1 px-4 pb-28 pt-4 md:px-8 md:pb-10 md:pt-6">
+          <h1 className="sr-only md:hidden">{title}</h1>
           <div className="mb-5 hidden items-center gap-3 md:flex">
             <h1 className="m-0 flex-1 text-2xl font-bold">{title}</h1>
             {data ? <SearchBox devices={data.devices} /> : null}

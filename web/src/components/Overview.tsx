@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { api } from "../api";
-import { buildGroups, isContainer, issueTitle, maintenanceCount, type Issue } from "../derive";
+import { buildGroups, isContainer, issueTitle, type Issue } from "../derive";
 import { useEvents } from "../hooks";
 import { ago, dur } from "../time";
 import type { LinkState, Overview, Sensor } from "../types";
+import { MaintPanel } from "./MaintPanel";
 import { Icon, KIND, Panel, Spark } from "./ui";
 
 type Notify = (msg: string, tone: "ok" | "err") => void;
@@ -14,7 +15,7 @@ const sentence = (t: string) => (/[.!?]$/.test(t.trim()) ? t.trim() : t.trim() +
 function Chip({ label, n, tone, active, onClick, hideOnPhoneWhenZero = false }: {
   label: string; n: number; tone: string; active?: boolean; onClick?: () => void; hideOnPhoneWhenZero?: boolean;
 }) {
-  const cls = `flex min-w-0 flex-1 flex-col items-center rounded-xl border px-1 py-1.5 text-[11px] font-semibold md:flex-none md:flex-row md:gap-2 md:rounded-full md:px-3.5 md:text-[13px] md:min-h-[36px] ${tone} ${active ? "ring-2 ring-accent" : ""} ${hideOnPhoneWhenZero && n === 0 ? "hidden md:flex" : ""}`;
+  const cls = `flex min-w-0 flex-1 flex-col items-center rounded-xl border px-1 py-1.5 text-[11px] font-semibold md:flex-none md:flex-row md:gap-2 md:rounded-full md:px-3.5 md:text-[13px] md:min-h-[36px] min-h-[28px] ${tone} ${active ? "ring-2 ring-accent" : ""} ${hideOnPhoneWhenZero && n === 0 ? "hidden md:flex" : ""}`;
   const inner = (
     <>
       <b className="order-first text-base font-bold md:order-last md:text-[13px]">{n}</b>
@@ -123,8 +124,8 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
   const events = useEvents(rev);
   const c = data.counts;
   const total = (c.up ?? 0) + (c.warning ?? 0) + (c.down ?? 0) + (c.unknown ?? 0);
+  const inMaint = data.devices.filter((d) => d.maint).length;
   const updates = issues.filter((i) => i.kind === "update").length;
-  const maint = maintenanceCount(data.devices);
   const [stateView, setStateView] = useState<"" | "down" | "warning" | "up" | "paused" | "update">("");
   const toggleState = (k: "down" | "warning" | "up" | "paused" | "update") => setStateView((v) => (v === k ? "" : k));
   const byState = useMemo(() => {
@@ -141,6 +142,7 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
         <Chip label="Up" n={c.up ?? 0} tone="border-up-line bg-up-bg text-up-fg" active={stateView === "up"} onClick={() => toggleState("up")} />
         <Chip label="Paused" n={c.paused ?? 0} tone="border-paused-line bg-paused-bg text-paused-fg" active={stateView === "paused"} onClick={() => toggleState("paused")} hideOnPhoneWhenZero />
         <Chip label="Updates" n={updates} tone="border-update-line bg-update-bg text-update-fg" active={stateView === "update"} onClick={() => toggleState("update")} />
+        {inMaint > 0 ? <Chip label="Maintenance" n={inMaint} tone="border-line bg-panel text-muted" onClick={() => document.getElementById("maintenance")?.scrollIntoView({ behavior: "smooth", block: "start" })} /> : null}
       </div>
 
       {stateView ? (
@@ -192,7 +194,7 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
         </section>
       ) : null}
 
-      {maint > 0 ? <div className="text-[13px] text-muted">{maint} {maint === 1 ? "device is" : "devices are"} in maintenance and left out above.</div> : null}
+      <MaintPanel devices={data.devices} canAct={canAct} notify={notify} reload={reload} />
 
       <div className="flex flex-wrap gap-[18px]">
         <div className="min-w-0 flex-[3_1_340px]">
@@ -219,7 +221,7 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
                 </div>
               );
             })}
-            <a href="#/events" className="mt-2 inline-block text-[13px] font-semibold text-accent">All events</a>
+            <a href="#/events" className="mt-1 inline-flex min-h-[28px] items-center text-[13px] font-semibold text-accent">All events</a>
           </Panel>
         </div>
       </div>

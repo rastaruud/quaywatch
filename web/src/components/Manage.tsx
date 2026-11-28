@@ -30,6 +30,7 @@ export function ManagePage({ devices, role, notify, reload }: { devices: Device[
   const [adding, setAdding] = useState(false);
   const [q, setQ] = useState("");
   const [stack, setStack] = useState("");
+  const [onlyMaint, setOnlyMaint] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "status", dir: 1 });
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [action, setAction] = useState("");
@@ -39,10 +40,10 @@ export function ManagePage({ devices, role, notify, reload }: { devices: Device[
   const stacks = useMemo(() => [...new Set(devices.map((d) => d.grp).filter((g): g is string => !!g))].sort(), [devices]);
   const rows = useMemo(() => {
     const f = q.trim().toLowerCase();
-    const list = devices.filter((d) => (!stack || d.grp === stack) && (!f || `${d.name} ${d.tags ?? ""} ${d.grp ?? ""} ${d.host_name ?? ""}`.toLowerCase().includes(f)));
+    const list = devices.filter((d) => (!stack || d.grp === stack) && (!onlyMaint || !!d.maint) && (!f || `${d.name} ${d.tags ?? ""} ${d.grp ?? ""} ${d.host_name ?? ""}`.toLowerCase().includes(f)));
     const val = (d: Device) => sort.key === "status" ? SEVERITY[worst(d)] : sort.key === "name" ? d.name.toLowerCase() : sort.key === "stack" ? (d.grp ?? "~").toLowerCase() : (d.host_name ?? "").toLowerCase();
     return [...list].sort((a, b) => (val(a) < val(b) ? -1 : val(a) > val(b) ? 1 : a.name.localeCompare(b.name)) * sort.dir);
-  }, [devices, q, stack, sort]);
+  }, [devices, q, stack, onlyMaint, sort]);
 
   const visibleIds = rows.map((d) => d.id);
   const allOn = visibleIds.length > 0 && visibleIds.every((i) => sel.has(i));
@@ -50,7 +51,7 @@ export function ManagePage({ devices, role, notify, reload }: { devices: Device[
   const toggleAll = () => setSel(allOn ? new Set() : new Set(visibleIds));
   const head = (key: SortKey, label: string) => (
     <th scope="col" aria-sort={sort.key === key ? (sort.dir === 1 ? "ascending" : "descending") : "none"} className="px-3 py-2 text-left">
-      <button type="button" className="font-bold hover:text-accent" onClick={() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : 1 }))}>
+      <button type="button" className="min-h-[28px] px-1 font-bold hover:text-accent" onClick={() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : 1 }))}>
         {label}{sort.key === key ? (sort.dir === 1 ? " ▲" : " ▼") : ""}
       </button>
     </th>
@@ -85,6 +86,7 @@ export function ManagePage({ devices, role, notify, reload }: { devices: Device[
           </select>
         ) : null}
         {role === "admin" ? <button type="button" className="btn min-h-[40px] border-accent text-accent" onClick={() => setAdding(true)}>＋ Add device</button> : null}
+        {devices.some((d) => d.maint) ? <label className="flex min-h-[40px] items-center gap-2 text-sm"><input type="checkbox" checked={onlyMaint} onChange={(e: ChangeEvent<HTMLInputElement>) => setOnlyMaint(e.target.checked)} /> Only in maintenance</label> : null}
         <span className="ml-auto text-xs text-muted" aria-live="polite">{rows.length} of {devices.length} devices · {sel.size} selected</span>
       </div>
 
@@ -105,7 +107,7 @@ export function ManagePage({ devices, role, notify, reload }: { devices: Device[
           <caption className="sr-only">Devices</caption>
           <thead className="border-b border-line bg-page/60 text-[13px] text-muted">
             <tr>
-              <th scope="col" className="w-10 px-3 py-2"><input type="checkbox" aria-label="Select all shown" checked={allOn} onChange={toggleAll} /></th>
+              <th scope="col" className="w-12 px-1 py-0"><span className="flex h-11 w-11 items-center justify-center"><input type="checkbox" aria-label="Select all shown" checked={allOn} onChange={toggleAll} /></span></th>
               {head("name", "Name")}{head("status", "Status")}{head("stack", "Stack")}{head("host", "Host")}
               <th scope="col" className="px-3 py-2 text-left">Tags</th>
               <th scope="col" className="px-3 py-2 text-left">Flags</th>
@@ -116,7 +118,7 @@ export function ManagePage({ devices, role, notify, reload }: { devices: Device[
               const w = worst(d);
               return (
                 <tr key={d.id} className={`border-b border-line last:border-b-0 ${sel.has(d.id) ? "bg-accent/5" : ""}`}>
-                  <td className="px-3 py-2"><input type="checkbox" aria-label={`Select ${d.name}`} checked={sel.has(d.id)} onChange={() => toggle(d.id)} /></td>
+                  <td className="px-1 py-0"><span className="flex h-11 w-11 items-center justify-center"><input type="checkbox" aria-label={`Select ${d.name}`} checked={sel.has(d.id)} onChange={() => toggle(d.id)} /></span></td>
                   <td className="px-3 py-2 font-semibold"><a href={`#/device/${d.id}`} className="hover:text-accent">{d.name}</a></td>
                   <td className="px-3 py-2"><span className="inline-flex items-center gap-1.5"><span aria-hidden className={`h-2.5 w-2.5 rounded-full ${DOT[w]}`} />{WORD[w]}</span></td>
                   <td className="px-3 py-2 text-muted">{d.grp ?? ""}</td>

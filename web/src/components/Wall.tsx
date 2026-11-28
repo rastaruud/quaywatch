@@ -28,9 +28,9 @@ export function WallPage({ data }: { data: Overview }) {
   const devs = [...data.devices].sort((a, b) => SEVERITY[worst(a)] - SEVERITY[worst(b)] || a.name.localeCompare(b.name));
   const c = data.counts;
   return (
-    <div className="flex min-h-screen flex-col bg-page p-4 md:p-6">
+    <main className="flex min-h-screen flex-col bg-page p-4 md:p-6">
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <span className="text-xl font-bold"><Wordmark name={data.name} /></span>
+        <h1 className="m-0 text-xl font-bold"><Wordmark name={data.name} /></h1>
         {(["down", "warning", "up", "paused", "unknown"] as const).filter((k) => k === "up" || c[k]).map((k) => (
           <span key={k} className={`rounded-full border px-3 py-1 text-sm font-bold ${TONE[k]}`}>{c[k] ?? 0} {WORD[k]}</span>
         ))}
@@ -55,6 +55,6 @@ export function WallPage({ data }: { data: Overview }) {
           })}
         </ul>
       )}
-    </div>
+    </main>
   );
 }

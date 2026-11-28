@@ -5,7 +5,7 @@
 /* Colours are CSS variables (r g b) so light, dark and QW_ACCENT all work with one set of classes. */
 :root {
   --page: 244 247 249; --panel: 255 255 255; --line: 221 229 234; --ink: 15 42 56; --muted: 91 111 123;
-  --accent: 27 127 146; --nav: 15 59 82; --navink: 214 230 236;
+  --accent: 21 112 132; --nav: 15 59 82; --navink: 214 230 236;
   --down-fg: 142 27 22;  --down-bg: 253 236 234; --down-line: 240 180 174; --down-solid: 179 38 30;
   --warn-fg: 122 72 0;   --warn-bg: 255 244 219; --warn-line: 235 203 134; --warn-solid: 178 106 0;
   --up-fg: 30 107 62;    --up-bg: 230 244 234;   --up-line: 181 220 194;   --up-solid: 30 123 70;
@@ -25,6 +25,8 @@
 html, body, #root { height: 100%; }
 body { @apply bg-page text-ink font-sans antialiased; margin: 0; }
 :focus-visible { outline: 3px solid rgb(var(--accent)); outline-offset: 2px; }
+/* Tick boxes are at least 24 px (touch target size) and use the accent colour. */
+input[type="checkbox"], input[type="radio"] { width: 1.5rem; height: 1.5rem; flex-shrink: 0; accent-color: rgb(var(--accent)); cursor: pointer; }
 
 @layer components {
   .btn { @apply inline-flex min-h-[36px] items-center justify-center gap-2 rounded-lg border border-line bg-panel px-3.5 py-2 text-[13px] font-semibold text-ink hover:border-accent disabled:cursor-not-allowed disabled:opacity-50; }
