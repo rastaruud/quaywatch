@@ -44,6 +44,13 @@ function Limits({ set, data, notify, onSaved }: { set: Record<string, number>; d
   );
 }
 
+/** true when `latest` is a lower version than `current` */
+function sameOrOlder(latest: string, current: string): boolean {
+  const a = latest.split(".").map(Number), b = current.split(".").map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) { const x = a[i] ?? 0, y = b[i] ?? 0; if (x !== y) return x < y; }
+  return false;
+}
+
 function UpdateRow({ notify }: { notify: Notify }) {
   const { info, check } = useUpdate();
   const [busy, setBusy] = useState(false);
@@ -59,7 +66,7 @@ function UpdateRow({ notify }: { notify: Notify }) {
   };
   return (
     <div className="flex flex-wrap items-center gap-3 text-sm">
-      <span>{info.newer ? <b>Newer version v{info.latest} is available. Consider updating.</b> : info.latest ? `Up to date (newest on GitHub: v${info.latest}).` : "Not checked yet."}</span>
+      <span>{info.newer ? <b>Newer version v{info.latest} is available. Consider updating.</b> : info.latest ? (sameOrOlder(info.latest, info.current) ? `You run v${info.current}, which is newer than the one on GitHub (v${info.latest}).` : `Up to date (newest on GitHub: v${info.latest}).`) : "Not checked yet."}</span>
       {info.newer ? <a className="text-accent underline" href={info.url} target="_blank" rel="noopener noreferrer">What is new</a> : null}
       <Btn disabled={busy} onClick={() => void run()}>Check now</Btn>
     </div>

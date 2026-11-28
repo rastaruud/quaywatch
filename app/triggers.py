@@ -53,7 +53,10 @@ def register(app, run_action):
         return {"url": url, "examples": {
             "cron": f"0 3 * * *  /usr/local/bin/backup.sh && curl -fsS -m 10 --retry 3 -o /dev/null {url}",
             "fail": f"curl -fsS -m 10 -o /dev/null \"{url}?status=fail&msg=backup+failed\"",
-            "windows": f"Invoke-WebRequest -UseBasicParsing {url} | Out-Null"}}
+            "windows": f"Invoke-WebRequest -UseBasicParsing {url} | Out-Null",
+            "backup": f"restic backup /data && curl -fsS -m 10 --retry 3 -o /dev/null {url} || curl -fsS -m 10 -o /dev/null \"{url}?status=fail&msg=backup+failed\"",
+            "borg": f"borg create ::{{hostname}}-{{now}} /data && curl -fsS -m 10 --retry 3 -o /dev/null {url} || curl -fsS -m 10 -o /dev/null \"{url}?status=fail&msg=borg+failed\"",
+            "rsync": f"rsync -a --delete /data/ backup:/data/ && curl -fsS -m 10 --retry 3 -o /dev/null {url} || curl -fsS -m 10 -o /dev/null \"{url}?status=fail&msg=rsync+failed\""}}
 
     async def list_hooks():
         return db.q("SELECT id, name, container, action, created, last_used FROM hooks ORDER BY name COLLATE NOCASE")

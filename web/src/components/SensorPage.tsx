@@ -11,7 +11,7 @@ const RANGES = ["1h", "6h", "24h", "7d", "30d", "90d", "365d"];
 const AVAIL = ["docker_status", "agent_status", "ping", "http", "port"];
 const PILL: Record<string, "ok" | "warn" | "bad" | ""> = { up: "ok", warning: "warn", down: "bad", unknown: "" };
 interface Uptime { d1: number | null; d7: number | null; d30: number | null }
-interface Beat { url: string; examples: { cron: string; fail: string; windows: string } }
+interface Beat { url: string; examples: { cron: string; fail: string; windows: string; backup: string; borg: string; rsync: string } }
 const pct = (p: number | null | undefined) => (p == null ? "–" : (p >= 99.995 ? "100" : p.toFixed(p >= 99 ? 2 : 1)) + " %");
 
 export function SensorPage({ data, id, now, rev, notify, reload }: { data: Overview; id: number; now: number; rev: number; notify: Notify; reload: () => void }) {
@@ -118,7 +118,7 @@ export function SensorPage({ data, id, now, rev, notify, reload }: { data: Overv
       {editing && full ? <SensorForm sensor={full} devices={data.devices} types={data.types ?? {}} notify={notify} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} /> : null}
       {showBeat && beat ? (
         <Modal title="Heartbeat examples" onClose={() => setShowBeat(false)} wide>
-          {([["cron (Linux)", beat.examples.cron], ["Report a failure", beat.examples.fail], ["Windows PowerShell", beat.examples.windows]] as [string, string][]).map(([l, t]) => (
+          {([["cron (Linux)", beat.examples.cron], ["Backup with restic: success and failure", beat.examples.backup], ["Backup with borg", beat.examples.borg], ["Backup with rsync", beat.examples.rsync], ["Report a failure", beat.examples.fail], ["Windows PowerShell", beat.examples.windows]] as [string, string][]).map(([l, t]) => (
             <div key={l}><div className="mb-1 flex items-center gap-2 text-sm font-semibold">{l}<Btn onClick={() => void copyText(t, notify, l)}>Copy</Btn></div><pre className="m-0 overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-page p-2 font-mono text-xs">{t}</pre></div>
           ))}
         </Modal>

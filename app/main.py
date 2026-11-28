@@ -449,6 +449,12 @@ def validate_sensor(type_, cfg, device):
             assert 0 < int(cfg.get("port") or 443) < 65536
         except Exception:
             raise HTTPException(400, "port must be between 1 and 65535")
+    if type_ == "domain_expiry":
+        if not (sensors.expiry.clean_domain(cfg.get("domain")) or sensors.expiry.guess_domain(cfg.get("domain") or device["host"])):
+            raise HTTPException(400, "Domain sensor needs a domain name like example.com (set it on the sensor)")
+    if type_ == "disk_forecast":
+        if not str(cfg.get("disk") or "").strip():
+            raise HTTPException(400, "Name the disk sensor of this device to forecast (for example: Volume 1)")
     if type_ == "heartbeat":
         for k, lo, hi in (("every", 1, 10080), ("grace", 0, 10080)):
             try:

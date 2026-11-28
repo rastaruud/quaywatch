@@ -140,6 +140,11 @@ See `agent/README.md`. **Agents** page → *Download* gives a ready-to-run `inst
 | `TLS_MIN` / `TLS_CLIENT_CA` | `1.3` / empty | Minimum TLS version; CA for mandatory client certificates |
 | `DOCKER_HOST` | unix socket | Use e.g. `tcp://host:2375` to monitor a remote engine |
 
+## More sensors
+- **SSL certificate** (days left) and **Domain expiry** (days until the registration runs out, read from the registry via RDAP; works for most domain endings, `.com`, `.net`, `.nl` ... - others say "unknown"). Defaults: yellow at 30 days, red at 7.
+- **Disk full forecast:** add it to a device that has an agent disk sensor and type that sensor's name (for example `Volume 1`). It fits a straight line through the last days of readings and shows "would be full in about 12 days"; yellow at 14 days, red at 3. It needs about half a day of data first.
+- **Heartbeat for backups:** add a Heartbeat sensor and pick a preset (daily / weekly / hourly). On the sensor page "Show examples" gives ready commands for restic, borg and rsync that report success and failure.
+
 ## Fewer alerts
 - **Flapping:** a sensor that changes state 6 times within 30 minutes sends one "is flapping" message instead of one per change; the changes are still logged in Events (marked) and a "stable again" message follows after 15 quiet minutes.
 - **Grouping:** 4 or more alerts within 15 seconds (a host or network outage) arrive as one summary message and one mail per recipient list.

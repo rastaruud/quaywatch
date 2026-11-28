@@ -16,10 +16,15 @@ export const SFIELDS: Record<string, FieldSpec[]> = {
   docker_mem: [["container", "Container name", "text"]], docker_net: [["container", "Container name", "text"]],
   docker_image: [["container", "Container name", "text"]],
   ssl_cert: [["host", "Host name (blank = device host)", "text"], ["port", "Port (blank = 443)", "number"], ["verify", "Also require a trusted certificate (not self-signed)", "checkbox"]],
+  domain_expiry: [["domain", "Domain name, e.g. example.com (blank = taken from the device host)", "text"]],
+  disk_forecast: [["disk", "Name of the disk sensor on this device, e.g. Volume 1", "text"]],
   heartbeat: [["every", "The job should check in every … minutes (blank = 60)", "number"], ["grace", "Grace before it turns red … minutes (blank = 5)", "number"]],
 };
-const DEFAULTS: Record<string, { interval: number; warn?: number; crit?: number }> = { ssl_cert: { interval: 21600, warn: 21, crit: 7 }, docker_image: { interval: 43200 }, heartbeat: { interval: 60 } };
-const UNIT: Record<string, string> = { ping: "ms", http: "ms", port: "ms", docker_cpu: "% CPU", docker_mem: "% memory", docker_net: "kB/s", ssl_cert: "days left – turns yellow / red when the value is AT OR BELOW the limit", docker_image: "not used", heartbeat: "not used – the state follows the check-ins" };
+const DEFAULTS: Record<string, { interval: number; warn?: number; crit?: number }> = { ssl_cert: { interval: 21600, warn: 21, crit: 7 }, docker_image: { interval: 43200 }, heartbeat: { interval: 60 }, domain_expiry: { interval: 86400, warn: 30, crit: 7 }, disk_forecast: { interval: 3600, warn: 14, crit: 3 } };
+
+/** Ready-made settings for backup jobs: how often the job runs, and how late a check-in may be. */
+const BACKUP_PRESETS: [string, string, number, number][] = [["Daily backup", "Backup", 1440, 180], ["Weekly backup", "Weekly backup", 10080, 720], ["Hourly job", "Hourly job", 60, 15]];
+const UNIT: Record<string, string> = { ping: "ms", http: "ms", port: "ms", docker_cpu: "% CPU", docker_mem: "% memory", docker_net: "kB/s", ssl_cert: "days left – turns yellow / red when the value is AT OR BELOW the limit", docker_image: "not used", heartbeat: "not used – the state follows the check-ins", domain_expiry: "days left – turns yellow / red when the value is AT OR BELOW the limit", disk_forecast: "days until the disk is full – yellow / red when AT OR BELOW the limit" };
 
 const orNull = (v: string): number | null => (v.trim() === "" || Number.isNaN(Number(v)) ? null : Number(v));
 
@@ -72,6 +77,14 @@ export function SensorForm({ sensor, deviceId, devices, types, onClose, onSaved,
         </>
       )}
       <Field label="Name" value={name} placeholder={types[type]?.label ?? ""} onChange={setName} />
+      {type === "heartbeat" && !edit ? (
+        <label className="flex flex-col gap-1 text-sm"><span className="font-semibold">Quick start for a backup job</span>
+          <select value="" onChange={(e: { target: { value: string } }) => { const x = BACKUP_PRESETS[Number(e.target.value)]; if (x) { setName(x[1]); setCfg({ ...cfg, every: x[2], grace: x[3] }); setInterval("60"); } }} className="rounded-lg border border-line bg-page px-2 py-2">
+            <option value="">Choose a preset (optional)</option>
+            {BACKUP_PRESETS.map((x, i) => <option key={x[0]} value={i}>{x[0]}: every {x[2] >= 1440 ? `${x[2] / 1440} day${x[2] > 1440 ? "s" : ""}` : `${x[2]} min`}, {x[3]} min grace</option>)}
+          </select>
+          <span className="text-xs text-muted">After saving, open the sensor and click “Show examples” for restic, borg and rsync commands that report success and failure.</span></label>
+      ) : null}
       {(SFIELDS[type] ?? []).map(([k, label, t]) => t === "checkbox"
         ? <Check key={k} label={label} checked={cfg[k] !== false} onChange={(v) => setCfg({ ...cfg, [k]: v })} />
         : <Field key={k} label={label} type={t} value={String(cfg[k] ?? "")} onChange={(v) => setCfg({ ...cfg, [k]: v })} />)}

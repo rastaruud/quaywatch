@@ -13,7 +13,7 @@ from typing import Optional
 
 import httpx
 
-from . import db
+from . import db, expiry
 
 SENSOR_TYPES = {
     # key: (label, unit, can be added by hand)
@@ -28,6 +28,8 @@ SENSOR_TYPES = {
     "docker_image": ("Image update", "", True),
     "ssl_cert": ("SSL certificate", "days", True),
     "heartbeat": ("Heartbeat (cron job check-in)", "min", True),
+    "domain_expiry": ("Domain expiry", "days", True),
+    "disk_forecast": ("Disk full forecast", "days", True),
     "agent_status": ("Agent Status", "", False),
     "agent_cpu": ("Agent CPU", "%", False),
     "agent_mem": ("Agent Memory", "%", False),
@@ -41,7 +43,7 @@ SENSOR_TYPES = {
     "agent_services": ("Agent Failed services", "", False),
 }
 # for these a LOW value is bad (days left, battery charge): warn/crit mean "at or below"
-LOWER_IS_WORSE = {"ssl_cert", "agent_ups"}
+LOWER_IS_WORSE = {"ssl_cert", "agent_ups", "domain_expiry", "disk_forecast"}
 
 HOST_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9._:-]*[A-Za-z0-9])?$")
 
@@ -459,6 +461,52 @@ async def check_ssl_cert(sensor, cfg, state):
     return Result("up", round(d, 1), f"{who or host}: valid for {int(d)} more days (until {datetime.fromtimestamp(ssl.cert_time_to_seconds(cert['notAfter']), timezone.utc):%Y-%m-%d})")
 
 
+# ------------------------------------------------------- domain expiry ----
+def _domain_target(cfg, device_host=""):
+    return expiry.clean_domain(cfg.get("domain")) or expiry.guess_domain(cfg.get("domain") or device_host)
+
+
+async def check_domain_expiry(sensor, cfg, state):
+    domain = _domain_target(cfg, cfg.get("_host", ""))
+    if not domain:
+        return Result("down", None, "no valid domain name (set it on the sensor, e.g. example.com)", error=True)
+    try:
+        doc = await asyncio.to_thread(expiry.fetch_rdap, domain)
+    except ValueError as e:
+        return Result("unknown", None, str(e)[:200])
+    except OSError as e:
+        return Result("unknown", None, f"registry not reachable: {e}"[:200], error=True)
+    ts = expiry.parse_rdap_expiry(doc)
+    if ts is None:
+        return Result("unknown", None, f"{domain}: the registry gives no expiry date")
+    d = expiry.days_left(ts)
+    when = datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d")
+    if d < 0:
+        return Result("down", round(d, 1), f"{domain} expired {int(-d)} days ago ({when})")
+    return Result("up", round(d, 1), f"{domain} is registered until {when} ({int(d)} days)")
+
+
+# ------------------------------------------------------- disk forecast ----
+async def check_disk_forecast(sensor, cfg, state):
+    name = (cfg.get("disk") or "").strip().lower()
+    src = None
+    for r in db.q("SELECT id, name FROM sensors WHERE device_id=? AND type='agent_disk'", (sensor["device_id"],)):
+        if r["name"].strip().lower() == name:
+            src = r
+    if not src:
+        return Result("unknown", None, f"no disk sensor named '{cfg.get('disk')}' on this device")
+    since = time.time() - 14 * 86400
+    pts = [(r["ts"], r["value"]) for r in db.q("SELECT ts, value FROM readings WHERE sensor_id=? AND ts>=? AND value IS NOT NULL ORDER BY ts", (src["id"], since))]
+    if len(pts) > 600:                                   # thin out: the fit does not need every reading
+        pts = pts[::len(pts) // 600 + 1]
+    days, slope = expiry.forecast_days(pts)
+    if days is None and slope == 0.0:
+        return Result("unknown", None, "collecting data (needs about half a day of readings)")
+    if days is None:
+        return Result("up", None, f"{src['name']} is not growing ({slope:+.2f} % per day)")
+    return Result("up", round(min(days, 9999), 1), f"{src['name']} would be full in about {days:.0f} days ({slope:+.2f} % per day)")
+
+
 # --------------------------------------------------------------- generic ----
 def _valid_host(h):
     return bool(h) and bool(HOST_RE.match(h))
@@ -715,6 +763,8 @@ CHECKS = {
     "docker_image": check_docker_image,
     "heartbeat": check_heartbeat,
     "ssl_cert": check_ssl_cert,
+    "domain_expiry": check_domain_expiry,
+    "disk_forecast": check_disk_forecast,
     "agent_raid": check_agent_raid,
     "agent_temp": check_agent_temp,
     "agent_smart": check_agent_smart,
@@ -737,6 +787,8 @@ async def run_check(sensor, device, state):
     cfg = dict(sensor["config"])
     if sensor["type"] in ("ping", "port", "ssl_cert") and not cfg.get("host"):
         cfg["host"] = device.get("host", "")
+    if sensor["type"] == "domain_expiry":
+        cfg["_host"] = device.get("host", "")
     fn = CHECKS.get(sensor["type"])
     if fn is None:
         return Result("unknown", None, f"unknown sensor type {sensor['type']}")
