@@ -2,6 +2,11 @@
 
 Newest first. The release notes on GitHub are taken from the section with the same version number.
 
+## Unreleased (towards 2.0.0)
+- **Whole-stack actions:** on Manage, pick a stack and use Start all / Stop all / Restart all (operators) or Update all (admins). The order follows the "depends on" links: parents start first and stop last. A container that cannot be stopped (Quaywatch itself) is skipped and reported.
+- **Busiest containers:** a new overview panel ranks containers by CPU, memory or network (now and 7-day average) or by the age of their image. It can be hidden with Customize.
+- **Image age:** the device page of a container shows when its image was built.
+
 ## 1.9.0
 - **Your own overview:** the "Customize" button hides panels you do not need (Maintenance, Stacks and devices, Recent changes); the choice belongs to your account.
 - **Saved views on Manage:** save the current filter, stack, "only in maintenance" and sort order under a name and come back with one click (up to 10 per person).

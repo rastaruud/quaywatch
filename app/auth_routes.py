@@ -145,7 +145,7 @@ class KeyIn(BaseModel):
     ip_allow: str = Field(default="", max_length=500)
 
 
-HIDEABLE = ("maint", "stacks", "recent")
+HIDEABLE = ("maint", "stacks", "recent", "top")
 SORT_KEYS = ("name", "status", "stack", "host")
 
 

@@ -47,6 +47,7 @@ export function ManagePage({ devices, role, notify, reload }: { devices: Device[
   const [action, setAction] = useState("");
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
+  const [stackBusy, setStackBusy] = useState("");
 
   const stacks = useMemo(() => [...new Set(devices.map((d) => d.grp).filter((g): g is string => !!g))].sort(), [devices]);
   const rows = useMemo(() => {
@@ -96,6 +97,19 @@ export function ManagePage({ devices, role, notify, reload }: { devices: Device[
   const available = ACTIONS.filter((a) => !a.admin || role === "admin");
   const containerOnly = ["autorestart_on", "autorestart_off", "update_at"].includes(action) && chosen.some((d) => !isContainer(d));
 
+  const runStack = async (act: "start" | "stop" | "restart" | "update") => {
+    const word = { start: "Start", stop: "Stop", restart: "Restart", update: "Update" }[act];
+    const hint = act === "stop" ? "Containers are stopped in reverse dependency order." : act === "update" ? "The newest images are pulled and each container is recreated, parents first. A container that does not come up is rolled back." : act === "restart" ? "Containers are stopped children first, then started parents first." : "Containers are started parents first.";
+    if (!window.confirm(`${word} all containers of the stack “${stack}”?\n${hint}`)) return;
+    setStackBusy(act);
+    try {
+      const r = await api<{ ok: number; failed: number; results: { name: string; ok: boolean; message: string }[] }>(`/api/stacks/${encodeURIComponent(stack)}/${act}`, "POST");
+      const bad = r.results.filter((x) => !x.ok);
+      notify(`${word} ${stack}: ${r.ok} done${r.failed ? `, ${r.failed} failed (${bad.slice(0, 2).map((x) => `${x.name}: ${x.message}`).join("; ")})` : ""}`, r.failed ? "err" : "ok");
+      reload();
+    } catch (e) { notify((e as Error).message, "err"); } finally { setStackBusy(""); }
+  };
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -110,6 +124,15 @@ export function ManagePage({ devices, role, notify, reload }: { devices: Device[
         {devices.some((d) => d.maint) ? <label className="flex min-h-[40px] items-center gap-2 text-sm"><input type="checkbox" checked={onlyMaint} onChange={(e: ChangeEvent<HTMLInputElement>) => setOnlyMaint(e.target.checked)} /> Only in maintenance</label> : null}
         <span className="ml-auto text-xs text-muted" aria-live="polite">{rows.length} of {devices.length} devices · {sel.size} selected</span>
       </div>
+
+      {stack && role !== "viewer" && rows.some((d) => isContainer(d)) ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label={`Actions for the stack ${stack}`}>
+          <span className="font-semibold">Whole stack “{stack}”:</span>
+          {(["start", "stop", "restart"] as const).map((a) => <button key={a} type="button" className="btn min-h-[32px] py-0 text-xs" disabled={!!stackBusy} onClick={() => void runStack(a)}>{stackBusy === a ? "Working…" : { start: "▶ Start all", stop: "⏹ Stop all", restart: "↻ Restart all" }[a]}</button>)}
+          {role === "admin" ? <button type="button" className="btn min-h-[32px] py-0 text-xs" disabled={!!stackBusy} onClick={() => void runStack("update")}>{stackBusy === "update" ? "Working…" : "⬆ Update all"}</button> : null}
+          <span className="text-xs text-muted">in dependency order</span>
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Saved views">
         <span className="text-muted">Views:</span>

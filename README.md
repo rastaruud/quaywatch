@@ -148,6 +148,9 @@ See `agent/README.md`. **Agents** page → *Download* gives a ready-to-run `inst
 ## Personal settings
 Everybody can choose what the overview shows (**Customize**), save filters on Manage as **views**, and pick the theme (light / dark / automatic) under **My account**; administrators also find the theme in Settings › General › Appearance. Overview panels and views are stored with the account (in open mode without accounts: in the browser); the theme is kept in the browser.
 
+## Stacks and the busiest containers
+On **Manage**, select a stack to get *Start all*, *Stop all*, *Restart all* and (admins) *Update all*. Quaywatch uses the "depends on" setting of each device: parents are started and updated first and stopped last, so a VPN container comes up before the apps behind it. The overview panel **Busiest containers** ranks containers by CPU, memory or network (needs the matching sensors) with the 7-day average, or by image age (local host and added Docker hosts).
+
 ## Updates and the status page
 - **Automatic updates:** per container, either a time (`03:30`, every day) or the word `window`: updated only inside the **update window** (Settings › General: days and hours, may run over midnight) and only when a newer image is waiting. After each update the new container must stay up (and healthy, if it has a health check); otherwise the old one is put back and you are told.
 - **Public status page** (`/status`): mark devices with "Show on the public status page". It can be open to everybody who reaches the address, or restricted to the **secret link** (`/status?key=...`) that Settings › Integrations › Status page shows; "New link" makes the old one stop working.

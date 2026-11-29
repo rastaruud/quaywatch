@@ -5,6 +5,7 @@ import { useEvents, useMyPrefs, useUpdate } from "../hooks";
 import { ago, dur } from "../time";
 import type { Hideable, LinkState, Overview, Sensor } from "../types";
 import { MaintPanel } from "./MaintPanel";
+import { TopList } from "./TopList";
 import { UpdateNotice } from "./UpdateNotice";
 import { Icon, KIND, Panel, Spark } from "./ui";
 
@@ -126,7 +127,7 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
   const { info: update } = useUpdate();
   const { prefs, save: savePrefs } = useMyPrefs();
   const hidden = new Set<Hideable>(prefs.hide ?? []);
-  const setShown = (k: Hideable, on: boolean) => { const next = (["maint", "stacks", "recent"] as Hideable[]).filter((x) => (x === k ? !on : hidden.has(x))); void savePrefs({ hide: next }).catch(() => notify("Could not save", "err")); };
+  const setShown = (k: Hideable, on: boolean) => { const next = (["maint", "stacks", "recent", "top"] as Hideable[]).filter((x) => (x === k ? !on : hidden.has(x))); void savePrefs({ hide: next }).catch(() => notify("Could not save", "err")); };
   const c = data.counts;
   const total = (c.up ?? 0) + (c.warning ?? 0) + (c.down ?? 0) + (c.unknown ?? 0);
   const inMaint = data.devices.filter((d) => d.maint).length;
@@ -153,7 +154,7 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
           <fieldset className="absolute right-0 z-20 mt-1 flex w-60 flex-col gap-1 rounded-xl border border-line bg-panel p-3 text-sm shadow-lg">
             <legend className="sr-only">Panels on the overview</legend>
             <span className="mb-1 text-xs text-muted">Shown only for you.</span>
-            {([["maint", "Maintenance"], ["stacks", "Stacks and devices"], ["recent", "Recent changes"]] as [Hideable, string][]).map(([k, l]) => (
+            {([["maint", "Maintenance"], ["stacks", "Stacks and devices"], ["recent", "Recent changes"], ["top", "Busiest containers"]] as [Hideable, string][]).map(([k, l]) => (
               <label key={k} className="flex min-h-[28px] items-center gap-2"><input type="checkbox" checked={!hidden.has(k)} onChange={(e: ChangeEvent<HTMLInputElement>) => setShown(k, e.target.checked)} />{l}</label>
             ))}
           </fieldset>
@@ -242,6 +243,8 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
           </Panel>
         </div>}
       </div>
+
+      {hidden.has("top") ? null : <TopList rev={rev} />}
 
       <div className="text-xs text-muted">
         {link === "live" ? "Live: changes appear within a second." : link === "polling" ? "Updating every 10 seconds (live connection not available)." : "Waiting for the connection…"} · {data.name} v{data.version}{update?.newer && update.latest ? <> · <a className="font-semibold text-accent underline" href={update.url} target="_blank" rel="noopener noreferrer">v{update.latest} is available</a></> : null}

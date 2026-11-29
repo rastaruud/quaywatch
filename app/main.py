@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import alerts, auth, auth_routes, autorestart, backup, common, db, dockerops, dockerwatch, hosts, installers, live, logsearch, maint, notify, oidc, passhash, passkeys, sensors, statuspage, stats, triggers
-from . import noise, updatecheck
+from . import noise, stackops, top, updatecheck
 from .common import NAME, TAGLINE, ACCENT, LOGO_URL, BRANDING_DIR, VERSION, audit, ctx as _ctx, hash_token as _hash
 from .auth_routes import guard, login, login_mfa, logout, login_page, LoginIn, public_base, add_key, list_keys, del_key, KeyIn  # noqa: F401
 
@@ -960,6 +960,75 @@ async def container_action(name: str, action: str):
     return {"ok": True, "status": status}
 
 
+@app.post("/api/stacks/{stack}/{action}")
+async def stack_action(stack: str, action: str):
+    """Start, stop, restart or update every container of a stack in dependency order (parent device first; stop goes backwards)."""
+    if READONLY:
+        raise HTTPException(403, "container actions are disabled (READONLY=1)")
+    if action not in stackops.ACTIONS:
+        raise HTTPException(400, "action must be start, stop, restart or update")
+    devs = [dict(d) for d in db.q("SELECT id, name, parent_id, ext_id FROM devices WHERE source='docker' AND grp=? AND ext_id IS NOT NULL", (stack,))]
+    if not devs:
+        raise HTTPException(404, "no containers in this stack")
+    results, skip = [], set()
+    for step, dev in stackops.plan(action, devs):
+        ref = dev["ext_id"]
+        if ref in skip:
+            continue
+        try:
+            if step == "update":
+                res = await asyncio.to_thread(dockerops.update_container, ref)
+                msg = res["message"]
+                ok = not res.get("rolled_back")
+            else:
+                msg, ok = await asyncio.to_thread(_container_do, ref, step), True
+            _after_action(ref, step)
+        except PermissionError as e:
+            msg, ok = str(e), False
+            skip.add(ref)                  # a restart must not try to start what could not be stopped
+        except Exception as e:
+            msg, ok = getattr(_docker_error(e), "detail", str(e)), False
+        results.append({"name": dev["name"], "step": step, "ok": ok, "message": msg})
+    audit("stack " + action, stack)
+    return {"results": results, "ok": sum(1 for r in results if r["ok"]), "failed": sum(1 for r in results if not r["ok"])}
+
+
+_age_cache = {"t": 0.0, "rows": []}
+
+
+def _image_ages():
+    out = []
+    for h in [None] + [x["id"] for x in hosts.enabled_hosts()]:
+        try:
+            cl = sensors.docker_client(h)
+            for c in cl.containers.list():
+                try:
+                    created = c.image.attrs.get("Created")
+                except Exception:
+                    continue
+                days = top.age_days(created)
+                if days is not None:
+                    out.append({"name": c.name, "ref": sensors.make_ref(c.name, h), "image": (c.attrs.get("Config") or {}).get("Image", ""), "days": days,
+                                "unit": "days"})
+        except Exception:
+            continue
+    return sorted(out, key=lambda r: -r["days"])
+
+
+@app.get("/api/top")
+async def top_list(metric: str = "cpu", limit: int = 10):
+    """Busiest containers (cpu, mem, net: now and 7-day average) or the oldest images (age)."""
+    limit = max(1, min(limit, 50))
+    if metric == "age":
+        if time.time() - _age_cache["t"] > 600:
+            _age_cache["rows"] = await asyncio.to_thread(_image_ages)
+            _age_cache["t"] = time.time()
+        return {"metric": "age", "rows": _age_cache["rows"][:limit]}
+    if metric not in top.METRICS:
+        raise HTTPException(400, "metric must be cpu, mem, net or age")
+    return {"metric": metric, "rows": await asyncio.to_thread(top.rows, metric, None, limit)}
+
+
 @app.get("/api/containers/{name}/logs")
 async def container_logs(name: str, tail: int = 300, timestamps: bool = True):
     tail = max(1, min(tail, 5000))
@@ -981,6 +1050,10 @@ async def container_info(name: str):
         c = sensors.get_container(name)
         a = c.attrs
         st, cfg, ns = a.get("State", {}), a.get("Config", {}), a.get("NetworkSettings", {})
+        try:
+            img_created = c.image.attrs.get("Created")
+        except Exception:
+            img_created = None
         ports = set()
         for cport, binds in (ns.get("Ports") or {}).items():
             for b in binds or []:
@@ -989,7 +1062,8 @@ async def container_info(name: str):
                 "status": st.get("Status"), "restart_count": a.get("RestartCount", 0),
                 "ports": sorted(ports), "networks": sorted((ns.get("Networks") or {}).keys()),
                 "is_self": _own_container(c), "healthcheck": bool((cfg.get("Healthcheck") or {}).get("Test") not in (None, [], ["NONE"])),
-                "exec_enabled": dockerops.EXEC_ENABLED and not READONLY}
+                "exec_enabled": dockerops.EXEC_ENABLED and not READONLY,
+                "image_created": img_created, "image_age_days": top.age_days(img_created)}
 
     try:
         return await asyncio.to_thread(fetch)

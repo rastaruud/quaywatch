@@ -11,7 +11,7 @@ const DOT: Record<Worst, string> = { down: "bg-down-solid", warning: "bg-warn-so
 const TILE: Record<string, string> = { up: "border-line", warning: "border-warn-line", down: "border-down-line", unknown: "border-line" };
 const VAL: Record<string, string> = { up: "text-up-fg", warning: "text-warn-fg", down: "text-down-fg", unknown: "text-muted" };
 
-interface CtrInfo { image: string; status: string; restart_count: number; ports: string[]; networks: string[]; started: string; healthcheck: boolean; exec_enabled: boolean; is_self: boolean }
+interface CtrInfo { image: string; status: string; restart_count: number; ports: string[]; networks: string[]; started: string; image_created?: string | null; image_age_days?: number | null; healthcheck: boolean; exec_enabled: boolean; is_self: boolean }
 
 export function DevicePage({ data, id, now, rev, notify, reload }: { data: Overview; id: number; now: number; rev: number; notify: Notify; reload: () => void }) {
   const device = data.devices.find((d) => d.id === id);
@@ -100,7 +100,7 @@ export function DevicePage({ data, id, now, rev, notify, reload }: { data: Overv
 
       {info ? (
         <dl className="card m-0 grid gap-x-6 gap-y-1 p-4 text-sm sm:grid-cols-2">
-          {([["Image", info.image], ["Status", info.status], ["Restarts", String(info.restart_count)], ["Ports", info.ports.join(", ") || "none published"], ["Networks", info.networks.join(", ")], ["Started", info.started && !info.started.startsWith("0001") ? new Date(info.started).toLocaleString() : ""]] as [string, string][])
+          {([["Image", info.image], ["Status", info.status], ["Restarts", String(info.restart_count)], ["Ports", info.ports.join(", ") || "none published"], ["Networks", info.networks.join(", ")], ["Image built", info.image_age_days === null || info.image_age_days === undefined ? "" : info.image_age_days === 0 ? "today" : `${info.image_age_days} days ago`], ["Started", info.started && !info.started.startsWith("0001") ? new Date(info.started).toLocaleString() : ""]] as [string, string][])
             .filter(([, v]) => v).map(([k, v]) => <div key={k} className="flex gap-2"><dt className="font-semibold">{k}</dt><dd className="m-0 min-w-0 break-words text-muted">{v}</dd></div>)}
           {!info.healthcheck && info.status === "running" ? <p className="m-0 text-xs text-muted sm:col-span-2">ⓘ No Docker health check defined – “running” does not prove the app works.</p> : null}
         </dl>
