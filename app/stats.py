@@ -78,6 +78,12 @@ def rollup(now, retention_days):
          "SELECT sensor_id, CAST(ts/3600 AS INTEGER)*3600, AVG(value), MAX(value), AVG(value2), "
          "MAX(CASE status WHEN 'down' THEN 2 WHEN 'warning' THEN 1 ELSE 0 END), COUNT(*) "
          "FROM readings WHERE ts>=? AND ts<? GROUP BY sensor_id, CAST(ts/3600 AS INTEGER)", (last, upto))
+    ph = ",".join("?" * len(AVAIL_TYPES))
+    db.x("INSERT INTO avail_monthly(sensor_id, ym, a, n) "
+         "SELECT r.sensor_id, strftime('%Y-%m', r.ts, 'unixepoch', 'localtime'), SUM(r.status!='down'), COUNT(*) "
+         f"FROM readings r JOIN sensors s ON s.id=r.sensor_id WHERE r.ts>=? AND r.ts<? AND r.status IN ('up','warning','down') AND s.type IN ({ph}) "
+         "GROUP BY r.sensor_id, strftime('%Y-%m', r.ts, 'unixepoch', 'localtime') "
+         "ON CONFLICT(sensor_id, ym) DO UPDATE SET a=a+excluded.a, n=n+excluded.n", (last, upto, *AVAIL_TYPES))
     kv_set("rollup_upto", upto)
     db.x("DELETE FROM readings_hourly WHERE ts<?", (now - common.history_days() * 86400,))
     return 1

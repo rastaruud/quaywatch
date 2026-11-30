@@ -12,6 +12,7 @@ const NAV: NavItem[] = [
   { label: "Logs", icon: "logs", href: "#/logs", need: "operator" },
   { label: "Manage", icon: "manage", href: "#/manage", need: "operator" },
   { label: "Agents", icon: "agents", href: "#/agents", need: "admin" },
+  { label: "Map", icon: "map", href: "#/map", need: "viewer" },
   { label: "Wall", icon: "wall", href: "#/wall", need: "viewer" },
   { label: "Settings", icon: "settings", href: "#/settings", need: "admin" },
 ];

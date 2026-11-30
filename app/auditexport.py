@@ -23,6 +23,15 @@ def to_csv(rows):
     return "﻿" + out.getvalue()          # BOM: Excel opens it as UTF-8
 
 
+def to_csv_rows(rows):
+    """Any table (list of lists) as CSV with a BOM; text cells that a spreadsheet would run as a formula are neutralised."""
+    out = io.StringIO()
+    w = csv.writer(out, lineterminator="\r\n")
+    for r in rows:
+        w.writerow([_safe(c) if isinstance(c, str) else c for c in r])
+    return "\ufeff" + out.getvalue()
+
+
 def to_json(rows):
     return json.dumps([{"ts": r["ts"], "time": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(r["ts"])), "user": r.get("user"),
                         "ip": r.get("ip"), "action": r.get("action"), "target": r.get("target"), "detail": r.get("detail")} for r in rows],

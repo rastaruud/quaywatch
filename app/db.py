@@ -191,6 +191,13 @@ CREATE TABLE IF NOT EXISTS heartbeats (
     fail INTEGER NOT NULL DEFAULT 0,
     msg TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS avail_monthly (          -- availability per sensor and month, kept when the raw readings are purged
+    sensor_id INTEGER NOT NULL REFERENCES sensors(id) ON DELETE CASCADE,
+    ym TEXT NOT NULL,                                    -- 'YYYY-MM' in local time
+    a INTEGER NOT NULL DEFAULT 0,                        -- checks that were not 'down'
+    n INTEGER NOT NULL DEFAULT 0,                        -- all checks
+    PRIMARY KEY (sensor_id, ym)
+);
 CREATE TABLE IF NOT EXISTS readings_hourly (
     sensor_id INTEGER NOT NULL REFERENCES sensors(id) ON DELETE CASCADE,
     ts REAL NOT NULL,

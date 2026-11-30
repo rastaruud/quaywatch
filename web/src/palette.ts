@@ -5,7 +5,7 @@ const RANK: Record<Role, number> = { viewer: 0, operator: 1, admin: 2 };
 
 const PAGES: [string, string, Role][] = [
   ["Overview", "#/", "viewer"], ["Events", "#/events", "viewer"], ["Logs", "#/logs", "operator"], ["Manage", "#/manage", "operator"],
-  ["Agents", "#/agents", "admin"], ["Wall display", "#/wall", "viewer"], ["My account and security", "#/account", "viewer"],
+  ["Dependency map", "#/map", "viewer"], ["Agents", "#/agents", "admin"], ["Wall display", "#/wall", "viewer"], ["My account and security", "#/account", "viewer"],
 ];
 const SETTINGS: [string, string][] = [
   ["security", "Security"], ["sso", "Single sign-on"], ["users", "Users"], ["mail", "E-mail"], ["maintenance", "Maintenance"], ["notifications", "Notifications"],

@@ -78,7 +78,7 @@ def _clean_header(s):
     return re.sub(r"[\r\n]+", " ", str(s)).strip()[:300]
 
 
-def send_mail(to, subject, text, html=None, cfg=None):
+def send_mail(to, subject, text, html=None, cfg=None, attachments=None):
     """Blocking send (call from a thread). Raises on failure."""
     cfg = cfg or get_smtp(mask=False)
     to = [t for t in (to if isinstance(to, list) else split_recipients(to)) if EMAIL_RE.match(t)]
@@ -101,6 +101,9 @@ def send_mail(to, subject, text, html=None, cfg=None):
     msg.set_content(text)
     if html:
         msg.add_alternative(html, subtype="html")
+    for name, data, mime in attachments or []:
+        main, _, sub = mime.partition("/")
+        msg.add_attachment(data, maintype=main, subtype=sub or "octet-stream", filename=_clean_header(name))
     ctx = ssl.create_default_context()
     if not cfg["verify"]:
         ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE

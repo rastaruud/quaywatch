@@ -157,6 +157,9 @@ On **Manage**, select a stack to get *Start all*, *Stop all*, *Restart all* and 
 ## Notes, snooze and the command palette
 Press **Ctrl+K** (⌘K on a Mac) anywhere to jump to a page, device, sensor or stack. When a problem is shown, **Acknowledge…** takes a note and an optional snooze; a snoozed sensor sends no notifications until the time is over. The update dialog of a container links to the release notes of its image. Recovery codes for two-factor sign-in are 20 characters long (older, shorter codes keep working until they are used).
 
+## Map, certificates and the monthly report
+The **Map** page draws the "depends on" links between devices. **Settings > General > Certificate discovery** adds SSL certificate sensors for every https address that has none. **Settings > E-mail > Monthly availability report** mails last month's availability (PDF and/or CSV) on the 1st; it uses the summary-mail recipients unless you enter others, and a month can also be downloaded or mailed at any time. Availability counts warnings as available, like the uptime figures elsewhere. The numbers per month are stored when old readings are purged, so the report stays exact after the raw readings are gone (months from before this version are estimated and marked "~").
+
 ## Updates and the status page
 - **Automatic updates:** per container, either a time (`03:30`, every day) or the word `window`: updated only inside the **update window** (Settings › General: days and hours, may run over midnight) and only when a newer image is waiting. After each update the new container must stay up (and healthy, if it has a health check); otherwise the old one is put back and you are told.
 - **Public status page** (`/status`): mark devices with "Show on the public status page". It can be open to everybody who reaches the address, or restricted to the **secret link** (`/status?key=...`) that Settings › Integrations › Status page shows; "New link" makes the old one stop working.

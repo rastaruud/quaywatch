@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { MobileBar, MobileHeader, SearchBox, Sidebar, StaleStrip } from "./components/Shell";
 import { CommandPalette } from "./components/CommandPalette";
+import { MapPage } from "./components/DependencyMap";
 import { OverviewPage } from "./components/Overview";
 import { SettingsPage } from "./components/settings/Settings";
 import { EventsPage } from "./components/Events";
@@ -21,7 +22,7 @@ export default function App() {
   useSystemTheme();
   const route = useRoute();
   const parts = useHashParts();
-  const title = route === "events" ? "Events" : route === "logs" ? "Logs" : route === "manage" ? "Manage" : route === "agents" ? "Agents" : route === "settings" ? "Settings" : route === "device" ? "Device" : route === "sensor" ? "Sensor" : route === "account" ? "My account" : "Overview";
+  const title = route === "events" ? "Events" : route === "logs" ? "Logs" : route === "manage" ? "Manage" : route === "agents" ? "Agents" : route === "map" ? "Dependency map" : route === "settings" ? "Settings" : route === "device" ? "Device" : route === "sensor" ? "Sensor" : route === "account" ? "My account" : "Overview";
   const { data, link, error, rev, reload } = useOverview();
   const now = useNow();
   const [toast, setToast] = useState<{ msg: string; tone: "ok" | "err" } | null>(null);
@@ -56,6 +57,8 @@ export default function App() {
             <DevicePage data={data} id={Number(parts[1])} now={now} rev={rev} notify={notify} reload={reload} />
           ) : data && route === "sensor" && Number(parts[1]) ? (
             <SensorPage data={data} id={Number(parts[1])} now={now} rev={rev} notify={notify} reload={reload} />
+          ) : data && route === "map" ? (
+            <MapPage data={data} />
           ) : data && route === "events" ? (
             <EventsPage rev={rev} now={now} admin={role === "admin"} />
           ) : data && route === "logs" && RANK_OK(role) ? (

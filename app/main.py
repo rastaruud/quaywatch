@@ -11,7 +11,7 @@ import socket
 import time
 from urllib.parse import quote, urlparse
 from contextlib import asynccontextmanager
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import alerts, auth, auth_routes, autorestart, backup, common, db, dockerops, dockerwatch, hosts, installers, live, logsearch, maint, notify, oidc, passhash, passkeys, sensors, statuspage, stats, triggers
-from . import noise, releasenotes, snooze, stackops, top, updatecheck
+from . import certdisc, noise, releasenotes, report_routes, snooze, stackops, top, updatecheck
 from .common import NAME, TAGLINE, ACCENT, LOGO_URL, BRANDING_DIR, VERSION, audit, ctx as _ctx, hash_token as _hash
 from .auth_routes import guard, login, login_mfa, logout, login_page, LoginIn, public_base, add_key, list_keys, del_key, KeyIn  # noqa: F401
 
@@ -255,6 +255,7 @@ async def scheduler():
                 last_digest = now
                 spawn(alerts.maybe_send_digest())
                 spawn(alerts.maybe_send_updates())
+                spawn(report_routes.maybe_send())
                 spawn(noise.check_stable())
                 spawn(dockerops.run_scheduled(_notify_info, _after_action))
             if now - last_purge > 3600:
@@ -313,6 +314,7 @@ alerts.register(app)
 installers.register(app)
 hosts.register(app)
 backup.register(app)
+report_routes.register(app)
 statuspage.register(app)
 
 
@@ -763,6 +765,31 @@ async def add_sensor(s: SensorIn):
                 sensors.SENSOR_TYPES[s.type][1]))
     audit("sensor added", f"{dev['name']} / {s.name.strip()}", s.type)
     return sensor_out(db.one("SELECT * FROM sensors WHERE id=?", (sid,)))
+
+
+class CertAddIn(BaseModel):
+    device_ids: List[int] = Field(default_factory=list, max_length=200)
+
+
+@app.get("/api/cert-discovery")
+async def cert_discovery():
+    """Devices with an https address (Traefik labels or set by hand) that have no SSL certificate sensor for it yet."""
+    return {"candidates": certdisc.candidates()}
+
+
+@app.post("/api/cert-discovery")
+async def cert_discovery_add(b: CertAddIn):
+    """Adds an SSL certificate sensor (21 / 7 days warning) for each chosen candidate."""
+    wanted, added = set(b.device_ids), []
+    for c in certdisc.candidates():
+        if c["device_id"] not in wanted:
+            continue
+        sid = db.x("INSERT INTO sensors(device_id, name, type, config, interval, warn, crit, unit) VALUES (?,?,?,?,?,?,?,?)",
+                   (c["device_id"], "SSL certificate", "ssl_cert", json.dumps({"host": c["host"], "port": c["port"]}), certdisc.DEFAULTS["interval"],
+                    certdisc.DEFAULTS["warn"], certdisc.DEFAULTS["crit"], sensors.SENSOR_TYPES["ssl_cert"][1]))
+        audit("sensor added", f"{c['device']} / SSL certificate", f"discovered {c['host']}:{c['port']}")
+        added.append({"sensor_id": sid, "device": c["device"], "host": c["host"], "port": c["port"]})
+    return {"added": added}
 
 
 @app.get("/api/sensors/{sid}")

@@ -5,6 +5,7 @@ import { Area, Badge, Btn, Check, CheckList, Field, FormModal, Hint, Intro, Load
 
 interface Smtp { configured: boolean; host: string; port: number; security: string; user: string; password: string; from_addr: string; verify: boolean }
 interface UpdDigest { mode: string; day: number; hour: number; waiting: number }
+interface Rep { mode: string; to: string; fallback_to: string; csv: boolean; pdf: boolean; last: string; next_month: string; mail_ready: boolean; hour: number }
 interface Digest { mode: string; to: string; hour: number; base_url: string }
 interface Rule { id: number; name: string; enabled: boolean; scope: string; scope_value: string; states: string; recipients: string; delay_min: number; cooldown_min: number; escalate_min: number; escalate_to: string; subject: string; body: string }
 const PLACEHOLDERS = ["name", "device", "sensor", "old", "new", "STATE", "message", "time", "url", "value", "type", "stack", "tags", "duration"];
@@ -17,8 +18,9 @@ export function MailTab({ devices, types, notify }: { devices: Device[]; types: 
   const dig = useLoad<Digest>("/api/mail/digest");
   const rules = useLoad<Rule[]>("/api/alert-rules");
   const upd = useLoad<UpdDigest>("/api/mail/updates-digest");
+  const rep = useLoad<Rep>("/api/report");
   const [edit, setEdit] = useState<Rule | "new" | null>(null);
-  if (!smtp.data || !dig.data || !rules.data || !upd.data) return <Loading error={smtp.error || dig.error || rules.error} />;
+  if (!smtp.data || !dig.data || !rules.data || !upd.data || !rep.data) return <Loading error={smtp.error || dig.error || rules.error || rep.error} />;
   const toggle = async (r: Rule) => { try { await api(`/api/alert-rules/${r.id}`, "PUT", { ...r, enabled: !r.enabled }); await rules.reload(); } catch (e) { notify(errText(e), "err"); } };
   const test = async (r: Rule) => { try { const x = await api<{ to: string }>(`/api/alert-rules/${r.id}/test`, "POST"); notify(`Test mail sent to ${x.to}`, "ok"); } catch (e) { notify(errText(e), "err"); } };
   const del = async (r: Rule) => { if (!window.confirm(`Delete the rule "${r.name}"?`)) return; try { await api(`/api/alert-rules/${r.id}`, "DELETE"); await rules.reload(); } catch (e) { notify(errText(e), "err"); } };
@@ -31,6 +33,7 @@ export function MailTab({ devices, types, notify }: { devices: Device[]; types: 
           <BaseBox dig={dig.data} notify={notify} />
           <DigestBox dig={dig.data} notify={notify} />
           <UpdatesBox upd={upd.data} notify={notify} />
+          <ReportBox rep={rep.data} notify={notify} onSaved={rep.reload} />
         </div>
       </div>
       <div className="flex items-center gap-3"><h2 className="m-0 flex-1 text-[15px] font-bold">Alert rules</h2><Btn kind="primary" onClick={() => setEdit("new")}>Add rule</Btn></div>
@@ -115,6 +118,44 @@ function UpdatesBox({ upd, notify }: { upd: UpdDigest; notify: Notify }) {
         </div>
       ) : null}
       <div className="flex gap-2"><Btn kind="primary" onClick={() => void save()}>Save</Btn><Btn onClick={() => void now()}>Send the list now</Btn></div>
+    </Section>
+  );
+}
+
+function lastMonths(n: number): [string, string][] {
+  const out: [string, string][] = [];
+  const d = new Date(); d.setDate(1);
+  for (let i = 0; i < n; i++) {
+    d.setMonth(d.getMonth() - 1);
+    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    out.push([ym, d.toLocaleString("en", { month: "long", year: "numeric" })]);
+  }
+  return out;
+}
+
+function ReportBox({ rep, notify, onSaved }: { rep: Rep; notify: Notify; onSaved: () => Promise<void> }) {
+  const [mode, setMode] = useState(rep.mode);
+  const [to, setTo] = useState(rep.to);
+  const [csv, setCsv] = useState(rep.csv);
+  const [pdf, setPdf] = useState(rep.pdf);
+  const months = lastMonths(12);
+  const [month, setMonth] = useState(months[0][0]);
+  const save = async () => { try { await api("/api/report", "PUT", { mode, to, csv, pdf }); notify("Saved", "ok"); await onSaved(); } catch (e) { notify(errText(e), "err"); } };
+  const send = async () => { try { const r = await api<{ month: string; to: string[] }>("/api/report/send", "POST", { month }); notify(`Report for ${r.month} sent to ${r.to.join(", ")}`, "ok"); } catch (e) { notify(errText(e), "err"); } };
+  return (
+    <Section id="monthly-report" title="Monthly availability report">
+      <Hint>Availability of every ping, web, port, container and agent sensor for a whole month, with incidents and estimated downtime. Sent on the 1st at {String(rep.hour).padStart(2, "0")}:00 server time (or later in the first week if Quaywatch was not running). Warnings count as available. Months before this version existed are estimated from hourly data and marked “~”.</Hint>
+      {!rep.mail_ready ? <Hint>No mail server is set up yet. Fill in the mail server box first.</Hint> : null}
+      <Select label="Send" value={mode} onChange={setMode} options={[["off", "Never"], ["monthly", "Every month"]]} />
+      <Field label="Recipients (blank = the summary-mail recipients)" value={to} onChange={setTo} placeholder={rep.fallback_to || "you@example.com"} />
+      <div className="flex flex-wrap gap-4"><Check label="PDF attachment" checked={pdf} onChange={setPdf} /><Check label="CSV attachment" checked={csv} onChange={setCsv} /></div>
+      <div className="flex flex-wrap gap-2"><Btn kind="primary" onClick={() => void save()}>Save</Btn></div>
+      <div className="flex flex-wrap items-end gap-2 border-t border-line pt-3">
+        <Select label="Month" value={month} onChange={setMonth} options={months} />
+        <a className="btn min-h-[40px]" href={`/api/report/download?month=${month}&format=pdf`}>Download PDF</a>
+        <a className="btn min-h-[40px]" href={`/api/report/download?month=${month}&format=csv`}>Download CSV</a>
+        <Btn onClick={() => void send()}>Mail it now</Btn>
+      </div>
     </Section>
   );
 }

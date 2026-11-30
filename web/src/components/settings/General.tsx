@@ -3,7 +3,7 @@ import { useUpdate } from "../../hooks";
 import { ThemeChoice } from "../ThemeChoice";
 import { api } from "../../api";
 import type { Overview } from "../../types";
-import { Btn, Field, Hint, Intro, Loading, Section, errText, numOr, useLoad, type Notify } from "./kit";
+import { Btn, Check, Field, Hint, Intro, Loading, Section, errText, numOr, useLoad, type Notify } from "./kit";
 
 const KEYS = [["cpu_warn", "CPU warning"], ["cpu_crit", "CPU down"], ["mem_warn", "Memory warning"], ["mem_crit", "Memory down"], ["load_warn", "Load warning"], ["load_crit", "Load down"]] as const;
 
@@ -35,6 +35,7 @@ function Limits({ set, data, notify, onSaved }: { set: Record<string, number>; d
         <div className="flex flex-col gap-4">
           <Section id="docker" title="Docker"><Hint>New containers are found automatically every 30 seconds.</Hint><div><Btn onClick={() => void scan()}>Scan Docker now</Btn></div></Section>
           <UpdateWindow notify={notify} />
+          <CertDiscovery notify={notify} reload={() => void onSaved()} />
           <Section id="prom" title="Prometheus / Grafana"><Hint>Create a key under <a className="text-accent underline" href="#/settings/keys">API keys</a> and scrape <code>{window.location.origin}/metrics</code>.</Hint></Section>
           <Section id="about" title="About">
             <dl className="m-0 grid grid-cols-[110px_1fr] gap-y-1 text-sm"><dt className="font-semibold">Name</dt><dd className="m-0">{data.name}</dd><dt className="font-semibold">Version</dt><dd className="m-0">{data.version}</dd><dt className="font-semibold">Server time zone</dt><dd className="m-0">{data.tz ?? "?"}</dd></dl>
@@ -44,6 +45,40 @@ function Limits({ set, data, notify, onSaved }: { set: Record<string, number>; d
         </div>
       </div>
     </div>
+  );
+}
+
+interface Cand { device_id: number; device: string; host: string; port: number }
+
+/** Devices that have an https address (from Traefik labels or typed in) but no SSL certificate sensor: add them in one go. */
+function CertDiscovery({ notify, reload }: { notify: Notify; reload: () => void }) {
+  const { data, error, reload: again } = useLoad<{ candidates: Cand[] }>("/api/cert-discovery");
+  const [pick, setPick] = useState<Set<number> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const list = data?.candidates ?? [];
+  const chosen = pick ?? new Set(list.map((c) => c.device_id));
+  const add = async () => {
+    setBusy(true);
+    try {
+      const r = await api<{ added: unknown[] }>("/api/cert-discovery", "POST", { device_ids: [...chosen] });
+      notify(`${r.added.length} certificate sensor${r.added.length === 1 ? "" : "s"} added`, "ok"); setPick(null); await again(); reload();
+    } catch (e) { notify(errText(e), "err"); } finally { setBusy(false); }
+  };
+  return (
+    <Section id="certs" title="Certificate discovery">
+      <Hint>Finds devices with an https address (set by hand or taken from Traefik labels) that have no SSL certificate sensor yet. A new sensor turns yellow 21 days and red 7 days before the certificate expires.</Hint>
+      {!data ? <Hint>{error || "Looking…"}</Hint> : list.length === 0 ? <Hint>Every https address already has a certificate sensor.</Hint> : (
+        <>
+          <ul className="m-0 flex list-none flex-col gap-1 p-0">
+            {list.map((c) => (
+              <li key={c.device_id}><Check label={`${c.device}: ${c.host}${c.port === 443 ? "" : ":" + c.port}`} checked={chosen.has(c.device_id)}
+                onChange={(v) => { const n = new Set(chosen); if (v) n.add(c.device_id); else n.delete(c.device_id); setPick(n); }} /></li>
+            ))}
+          </ul>
+          <div><Btn kind="primary" disabled={busy || chosen.size === 0} onClick={() => void add()}>Add {chosen.size} certificate sensor{chosen.size === 1 ? "" : "s"}</Btn></div>
+        </>
+      )}
+    </Section>
   );
 }
 
