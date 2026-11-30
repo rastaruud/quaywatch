@@ -456,6 +456,46 @@ def validate_sensor(type_, cfg, device):
     if type_ == "disk_forecast":
         if not str(cfg.get("disk") or "").strip():
             raise HTTPException(400, "Name the disk sensor of this device to forecast (for example: Volume 1)")
+    if type_ == "dns":
+        import ipaddress
+        name = str(cfg.get("name") or "").strip()
+        try:
+            from . import dnsq
+            dnsq.encode_name(name)
+        except ValueError:
+            raise HTTPException(400, "DNS sensor needs a host name to look up, e.g. example.com")
+        rtype = str(cfg.get("rtype") or "A").upper()
+        if rtype not in ("A", "AAAA", "CNAME"):
+            raise HTTPException(400, "record type must be A, AAAA or CNAME")
+        server = str(cfg.get("server") or "").strip()
+        if server:
+            try:
+                ipaddress.ip_address(server)
+            except ValueError:
+                raise HTTPException(400, "DNS server must be an IP address (blank = the system resolver)")
+        elif rtype == "CNAME":
+            raise HTTPException(400, "CNAME lookups need a DNS server (the system resolver only gives addresses)")
+    if type_ == "inet_quality":
+        host = str(cfg.get("host") or "1.1.1.1").strip()
+        if not sensors._valid_host(host):
+            raise HTTPException(400, "a valid host or IP address is required")
+        for k, lo, hi in (("port", 1, 65535), ("count", 3, 20), ("loss_warn", 0, 100), ("loss_down", 0, 100)):
+            if cfg.get(k) not in (None, ""):
+                try:
+                    assert lo <= float(cfg[k]) <= hi
+                except Exception:
+                    raise HTTPException(400, f"'{k}' must be between {lo} and {hi}")
+    if type_ == "docker_log":
+        if not str(cfg.get("pattern") or "").strip():
+            raise HTTPException(400, "name the text (or regular expression) to look for in the log")
+        try:
+            sensors._log_matcher(cfg)
+        except (ValueError, re.error) as e:
+            raise HTTPException(400, f"bad search pattern: {e}")
+        try:
+            assert 1 <= int(cfg.get("minutes") or 10) <= 1440
+        except Exception:
+            raise HTTPException(400, "minutes must be between 1 and 1440")
     if type_ == "heartbeat":
         for k, lo, hi in (("every", 1, 10080), ("grace", 0, 10080)):
             try:
@@ -463,7 +503,7 @@ def validate_sensor(type_, cfg, device):
                 assert lo <= v <= hi
             except Exception:
                 raise HTTPException(400, f"heartbeat: '{k}' must be between {lo} and {hi} minutes")
-    if type_ in ("docker_status", "docker_cpu", "docker_mem", "docker_net", "docker_image") and not cfg.get("container"):
+    if type_ in ("docker_status", "docker_cpu", "docker_mem", "docker_net", "docker_image", "docker_log") and not cfg.get("container"):
         raise HTTPException(400, "container name is required")
 
 

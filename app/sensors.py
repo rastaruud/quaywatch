@@ -13,7 +13,7 @@ from typing import Optional
 
 import httpx
 
-from . import db, expiry
+from . import db, dnsq, expiry, logsearch, netq
 
 SENSOR_TYPES = {
     # key: (label, unit, can be added by hand)
@@ -30,6 +30,9 @@ SENSOR_TYPES = {
     "heartbeat": ("Heartbeat (cron job check-in)", "min", True),
     "domain_expiry": ("Domain expiry", "days", True),
     "disk_forecast": ("Disk full forecast", "days", True),
+    "dns": ("DNS lookup", "ms", True),
+    "inet_quality": ("Internet quality", "ms", True),
+    "docker_log": ("Log pattern", "matches", True),
     "agent_status": ("Agent Status", "", False),
     "agent_cpu": ("Agent CPU", "%", False),
     "agent_mem": ("Agent Memory", "%", False),
@@ -507,6 +510,100 @@ async def check_disk_forecast(sensor, cfg, state):
     return Result("up", round(min(days, 9999), 1), f"{src['name']} would be full in about {days:.0f} days ({slope:+.2f} % per day)")
 
 
+
+# ------------------------------------------------------------------ dns ----
+def _num(cfg, key, default):
+    try:
+        v = cfg.get(key)
+        return default if v in (None, "") else float(v)
+    except (TypeError, ValueError):
+        return default
+
+
+async def check_dns(sensor, cfg, state):
+    name = (cfg.get("name") or "").strip()
+    qtype = (cfg.get("rtype") or "A").upper()
+    server = (cfg.get("server") or "").strip()
+    expect = {x.strip().rstrip(".").lower() for x in re.split(r"[,\s]+", cfg.get("expect") or "") if x.strip()}
+    if not name:
+        return Result("down", None, "no name to look up", error=True)
+    t0 = time.perf_counter()
+    try:
+        if server:
+            rcode, answers, ms = await asyncio.to_thread(dnsq.query, server, name, qtype, 3.0)
+        else:
+            infos = await asyncio.wait_for(asyncio.get_running_loop().getaddrinfo(
+                name, None, family=socket.AF_INET6 if qtype == "AAAA" else socket.AF_INET, type=socket.SOCK_STREAM), 3.0)
+            rcode, answers, ms = 0, sorted({i[4][0] for i in infos}), (time.perf_counter() - t0) * 1000
+    except socket.gaierror as e:
+        return Result("down", None, f"{name} does not resolve: {e.strerror or e}"[:200])
+    except (asyncio.TimeoutError, TimeoutError):
+        return Result("down", None, f"no answer within 3 s ({server or 'system resolver'})", error=True)
+    except (OSError, ValueError) as e:
+        return Result("down", None, f"DNS query failed: {e}"[:200], error=True)
+    who = server or "system resolver"
+    if rcode:
+        return Result("down", round(ms, 1), f"{name}: {dnsq.RCODES.get(rcode, f'error {rcode}')} from {who}", error=rcode == 2)
+    if not answers:
+        return Result("down", round(ms, 1), f"{name}: {who} gave no {qtype} record")
+    shown = ", ".join(answers[:4]) + (" …" if len(answers) > 4 else "")
+    if expect and not expect & {a.rstrip(".").lower() for a in answers}:
+        return Result("down", round(ms, 1), f"{name} gave {shown}, expected {', '.join(sorted(expect))}")
+    return Result("up", round(ms, 1), f"{name} → {shown} in {ms:.0f} ms ({who})")
+
+
+# ----------------------------------------------------- internet quality ----
+async def check_inet_quality(sensor, cfg, state):
+    host = (cfg.get("host") or "1.1.1.1").strip()
+    if not _valid_host(host):
+        return Result("down", None, f"invalid host '{host}'", error=True)
+    port = int(_num(cfg, "port", 443))
+    count = max(3, min(20, int(_num(cfg, "count", 10))))
+    s = netq.summarize(await netq.probe(host, port, count))
+    if s["avg"] is None:
+        return Result("down", None, f"all {s['sent']} probes to {host}:{port} were lost", error=True)
+    text = f"{s['avg']:.0f} ms average, jitter {s['jitter']:.1f} ms, loss {s['loss']:g} % ({s['sent']} probes to {host}:{port})"
+    if s["loss"] >= _num(cfg, "loss_down", 50):
+        return Result("down", s["avg"], text)
+    if s["loss"] >= _num(cfg, "loss_warn", 10):
+        return Result("warning", s["avg"], text)
+    return Result("up", s["avg"], text)
+
+
+# ----------------------------------------------------------- log pattern ----
+def _log_matcher(cfg):
+    return logsearch.make_matcher(cfg.get("pattern"), bool(cfg.get("regex")))
+
+
+async def check_docker_log(sensor, cfg, state):
+    import docker
+    name = cfg.get("container", "")
+    try:
+        match = _log_matcher(cfg)
+    except (ValueError, re.error) as e:
+        return Result("down", None, f"bad pattern: {e}"[:200], error=True)
+    minutes = max(1, min(1440, int(_num(cfg, "minutes", 10))))
+    level = cfg.get("level") if cfg.get("level") in ("warning", "error") else "all"
+
+    def fetch():
+        c = get_container(name)
+        if c.status != "running":
+            return None, c.status
+        return c.logs(since=int(time.time()) - minutes * 60, timestamps=True, tail=3000, stdout=True, stderr=True).decode("utf-8", "replace"), "running"
+
+    try:
+        raw, st = await asyncio.to_thread(fetch)
+    except docker.errors.NotFound:
+        return Result("unknown", None, "Container not found")
+    except Exception as e:
+        return Result("down", None, f"Docker unreachable: {e}"[:200], error=True)
+    if raw is None:
+        return Result("unknown", None, f"Container is {st}")
+    n, last = logsearch.count_matches(raw, match, level)
+    if not n:
+        return Result("up", 0.0, f"no matching log line in the last {minutes} min")
+    return Result("up", float(n), f"{n} matching line{'s' if n != 1 else ''} in the last {minutes} min, last: {last[:160]}")
+
 # --------------------------------------------------------------- generic ----
 def _valid_host(h):
     return bool(h) and bool(HOST_RE.match(h))
@@ -765,6 +862,9 @@ CHECKS = {
     "ssl_cert": check_ssl_cert,
     "domain_expiry": check_domain_expiry,
     "disk_forecast": check_disk_forecast,
+    "dns": check_dns,
+    "inet_quality": check_inet_quality,
+    "docker_log": check_docker_log,
     "agent_raid": check_agent_raid,
     "agent_temp": check_agent_temp,
     "agent_smart": check_agent_smart,

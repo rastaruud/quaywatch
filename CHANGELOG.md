@@ -6,6 +6,9 @@ Newest first. The release notes on GitHub are taken from the section with the sa
 - **Whole-stack actions:** on Manage, pick a stack and use Start all / Stop all / Restart all (operators) or Update all (admins). The order follows the "depends on" links: parents start first and stop last. A container that cannot be stopped (Quaywatch itself) is skipped and reported.
 - **Busiest containers:** a new overview panel ranks containers by CPU, memory or network (now and 7-day average) or by the age of their image. It can be hidden with Customize.
 - **Image age:** the device page of a container shows when its image was built.
+- **Log pattern sensor:** watches a container's log for a word or regular expression (optionally only warnings or errors) and counts the matching lines of the last N minutes. Yellow at 1 match, red at 20 by default; the last matching line is shown in the message.
+- **DNS sensor:** resolves a name with the system resolver or a DNS server you choose (for example your Pi-hole), measures the answer time and can require a specific answer. A and AAAA with any server, CNAME with a chosen server.
+- **Internet quality sensor:** ten short connections to 1.1.1.1:443 (changeable) per check give average latency, jitter and packet loss; yellow at 10 % loss, red at 50 %, all lost counts as down.
 
 ## 1.9.0
 - **Your own overview:** the "Customize" button hides panels you do not need (Maintenance, Stacks and devices, Recent changes); the choice belongs to your account.

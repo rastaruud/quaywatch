@@ -49,3 +49,9 @@ def filter_lines(raw_text, match, level, last_ts=None):
             continue
         out.append({"ts": ts if ts is not None else (out[-1]["ts"] if out else 0), "level": lv, "line": line})
     return out
+
+
+def count_matches(raw_text, match, level="all"):
+    """-> (number of matching lines, the last matching line or '')."""
+    hits = filter_lines(raw_text, match, level)
+    return len(hits), (hits[-1]["line"] if hits else "")

@@ -145,6 +145,9 @@ See `agent/README.md`. **Agents** page → *Download* gives a ready-to-run `inst
 - **Disk full forecast:** add it to a device that has an agent disk sensor and type that sensor's name (for example `Volume 1`). It fits a straight line through the last days of readings and shows "would be full in about 12 days"; yellow at 14 days, red at 3. It needs about half a day of data first.
 - **Heartbeat for backups:** add a Heartbeat sensor and pick a preset (daily / weekly / hourly). On the sensor page "Show examples" gives ready commands for restic, borg and rsync that report success and failure.
 
+
+**Log pattern** (per container): counts log lines that contain a text or match a regular expression in the last N minutes, so "database is locked" or "ERROR" can turn a sensor yellow or red. The sensor stays red until the lines are older than the look-back time. **DNS** resolves a name (with a DNS server of your choice, e.g. Pi-hole, or the system resolver) and can require a specific answer. **Internet quality** measures latency, jitter and packet loss with short TCP connections to a public target (default 1.1.1.1:443; this sends a few tiny connections to that address every few minutes, change the target if you prefer another).
+
 ## Personal settings
 Everybody can choose what the overview shows (**Customize**), save filters on Manage as **views**, and pick the theme (light / dark / automatic) under **My account**; administrators also find the theme in Settings › General › Appearance. Overview panels and views are stored with the account (in open mode without accounts: in the browser); the theme is kept in the browser.
 

@@ -18,13 +18,20 @@ export const SFIELDS: Record<string, FieldSpec[]> = {
   ssl_cert: [["host", "Host name (blank = device host)", "text"], ["port", "Port (blank = 443)", "number"], ["verify", "Also require a trusted certificate (not self-signed)", "checkbox"]],
   domain_expiry: [["domain", "Domain name, e.g. example.com (blank = taken from the device host)", "text"]],
   disk_forecast: [["disk", "Name of the disk sensor on this device, e.g. Volume 1", "text"]],
+  dns: [["name", "Name to look up, e.g. example.com", "text"], ["server", "DNS server IP, e.g. your Pi-hole (blank = the system resolver)", "text"], ["rtype", "Record type: A, AAAA or CNAME (blank = A)", "text"], ["expect", "Answer must contain one of these (optional, comma separated)", "text"]],
+  inet_quality: [["host", "Test target (blank = 1.1.1.1)", "text"], ["port", "Port (blank = 443)", "number"], ["count", "Probes per check, 3–20 (blank = 10)", "number"], ["loss_warn", "Yellow at this packet loss in % (blank = 10)", "number"], ["loss_down", "Red at this packet loss in % (blank = 50)", "number"]],
+  docker_log: [["container", "Container name", "text"], ["pattern", "Text or pattern to look for in the log", "text"], ["regex", "The pattern is a regular expression", "checkbox"], ["level", "Only lines of this level: warning, error (blank = all)", "text"], ["minutes", "Look back … minutes (blank = 10)", "number"]],
   heartbeat: [["every", "The job should check in every … minutes (blank = 60)", "number"], ["grace", "Grace before it turns red … minutes (blank = 5)", "number"]],
 };
-const DEFAULTS: Record<string, { interval: number; warn?: number; crit?: number }> = { ssl_cert: { interval: 21600, warn: 21, crit: 7 }, docker_image: { interval: 43200 }, heartbeat: { interval: 60 }, domain_expiry: { interval: 86400, warn: 30, crit: 7 }, disk_forecast: { interval: 3600, warn: 14, crit: 3 } };
+const DEFAULTS: Record<string, { interval: number; warn?: number; crit?: number }> = { ssl_cert: { interval: 21600, warn: 21, crit: 7 }, docker_image: { interval: 43200 }, heartbeat: { interval: 60 }, domain_expiry: { interval: 86400, warn: 30, crit: 7 }, disk_forecast: { interval: 3600, warn: 14, crit: 3 }, dns: { interval: 120, warn: 200, crit: 1000 }, inet_quality: { interval: 300, warn: 100, crit: 300 }, docker_log: { interval: 60, warn: 1, crit: 20 } };
 
 /** Ready-made settings for backup jobs: how often the job runs, and how late a check-in may be. */
 const BACKUP_PRESETS: [string, string, number, number][] = [["Daily backup", "Backup", 1440, 180], ["Weekly backup", "Weekly backup", 10080, 720], ["Hourly job", "Hourly job", 60, 15]];
-const UNIT: Record<string, string> = { ping: "ms", http: "ms", port: "ms", docker_cpu: "% CPU", docker_mem: "% memory", docker_net: "kB/s", ssl_cert: "days left – turns yellow / red when the value is AT OR BELOW the limit", docker_image: "not used", heartbeat: "not used – the state follows the check-ins", domain_expiry: "days left – turns yellow / red when the value is AT OR BELOW the limit", disk_forecast: "days until the disk is full – yellow / red when AT OR BELOW the limit" };
+const UNIT: Record<string, string> = { ping: "ms", http: "ms", port: "ms", docker_cpu: "% CPU", docker_mem: "% memory", docker_net: "kB/s", ssl_cert: "days left – turns yellow / red when the value is AT OR BELOW the limit", docker_image: "not used", heartbeat: "not used – the state follows the check-ins", domain_expiry: "days left – turns yellow / red when the value is AT OR BELOW the limit", disk_forecast: "days until the disk is full – yellow / red when AT OR BELOW the limit", dns: "ms for the answer", inet_quality: "ms average round trip (packet loss has its own limits above)", docker_log: "matching lines in the look-back time – yellow / red at or above the limit" };
+
+/** Checkboxes that start unticked (all others start ticked). */
+const OFF_BY_DEFAULT = new Set(["regex"]);
+const checked = (k: string, v: unknown) => (OFF_BY_DEFAULT.has(k) ? v === true : v !== false);
 
 const orNull = (v: string): number | null => (v.trim() === "" || Number.isNaN(Number(v)) ? null : Number(v));
 
@@ -51,7 +58,7 @@ export function SensorForm({ sensor, deviceId, devices, types, onClose, onSaved,
     const config: Cfg = { ...(edit ? sensor!.config : {}) };
     for (const [k, , t] of SFIELDS[type] ?? []) {
       const val = cfg[k];
-      if (t === "checkbox") config[k] = val !== false;
+      if (t === "checkbox") config[k] = checked(k, val);
       else if (t === "number") { if (val != null && String(val) !== "") config[k] = Number(val); else delete config[k]; }
       else if (val) config[k] = String(val); else delete config[k];
     }
@@ -86,7 +93,7 @@ export function SensorForm({ sensor, deviceId, devices, types, onClose, onSaved,
           <span className="text-xs text-muted">After saving, open the sensor and click “Show examples” for restic, borg and rsync commands that report success and failure.</span></label>
       ) : null}
       {(SFIELDS[type] ?? []).map(([k, label, t]) => t === "checkbox"
-        ? <Check key={k} label={label} checked={cfg[k] !== false} onChange={(v) => setCfg({ ...cfg, [k]: v })} />
+        ? <Check key={k} label={label} checked={checked(k, cfg[k])} onChange={(v) => setCfg({ ...cfg, [k]: v })} />
         : <Field key={k} label={label} type={t} value={String(cfg[k] ?? "")} onChange={(v) => setCfg({ ...cfg, [k]: v })} />)}
       <Field label="Interval (seconds)" type="number" min={5} value={interval} onChange={setInterval} />
       <div className="grid gap-3 sm:grid-cols-2">
