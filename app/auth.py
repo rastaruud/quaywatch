@@ -358,7 +358,7 @@ def second_factor_ok(user, code):
     except ValueError:
         left = []
     h = totp.hash_recovery(code)
-    if len(totp.norm_recovery(code)) == 8 and h in left:
+    if len(totp.norm_recovery(code)) in totp.CODE_LENGTHS and h in left:
         left.remove(h)
         db.x("UPDATE users SET recovery=? WHERE id=?", (json.dumps(left), user["id"]))
         return True

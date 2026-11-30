@@ -15,6 +15,8 @@ export interface Sensor {
   interval: number;
   ack_by?: string | null;
   ack_ts?: number | null;
+  ack_note?: string | null;
+  snooze_until?: number | null;
   warn?: number | null;
   crit?: number | null;
   config?: Record<string, string | number | boolean | null>;

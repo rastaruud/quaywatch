@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { MobileBar, MobileHeader, SearchBox, Sidebar, StaleStrip } from "./components/Shell";
+import { CommandPalette } from "./components/CommandPalette";
 import { OverviewPage } from "./components/Overview";
 import { SettingsPage } from "./components/settings/Settings";
 import { EventsPage } from "./components/Events";
@@ -78,6 +79,7 @@ export default function App() {
           )}
         </main>
       </div>
+      {data ? <CommandPalette data={data} /> : null}
       <MobileBar role={role} user={data?.user ?? ""} auth={data?.auth ?? false} route={route} />
       {toast ? (
         <div role="status" className={`fixed bottom-24 right-4 z-50 max-w-[90vw] rounded-lg border px-4 py-3 text-sm font-semibold shadow-lg md:bottom-6 ${toast.tone === "ok" ? "border-up-line bg-up-bg text-up-fg" : "border-down-line bg-down-bg text-down-fg"}`}>

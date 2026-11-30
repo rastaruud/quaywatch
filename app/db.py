@@ -221,7 +221,7 @@ def _migrate():
                      ("auto_update", "TEXT NOT NULL DEFAULT ''")):
         if col not in _cols("devices"):
             _conn.execute(f"ALTER TABLE devices ADD COLUMN {col} {ddl}")
-    for col, ddl in (("ack_by", "TEXT NOT NULL DEFAULT ''"), ("ack_ts", "REAL")):
+    for col, ddl in (("ack_by", "TEXT NOT NULL DEFAULT ''"), ("ack_ts", "REAL"), ("ack_note", "TEXT NOT NULL DEFAULT ''"), ("snooze_until", "REAL")):
         if col not in _cols("sensors"):
             _conn.execute(f"ALTER TABLE sensors ADD COLUMN {col} {ddl}")
     for col, ddl in (("user_id", "INTEGER"), ("ua", "TEXT NOT NULL DEFAULT ''"), ("last_seen", "REAL")):

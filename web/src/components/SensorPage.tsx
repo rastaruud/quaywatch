@@ -6,6 +6,7 @@ import { ago } from "../time";
 import { Badge, Btn, Modal, copyText, when, type Notify } from "./settings/kit";
 import { Chart } from "./Chart";
 import { SensorForm } from "./Forms";
+import { AckDialog } from "./AckDialog";
 
 const RANGES = ["1h", "6h", "24h", "7d", "30d", "90d", "365d"];
 const AVAIL = ["docker_status", "agent_status", "ping", "http", "port"];
@@ -28,6 +29,7 @@ export function SensorPage({ data, id, now, rev, notify, reload }: { data: Overv
   const [full, setFull] = useState<Sensor | null>(null);
   const [editing, setEditing] = useState(false);
   const [showBeat, setShowBeat] = useState(false);
+  const [ack, setAck] = useState<"" | "ack" | "snooze">("");
 
   useEffect(() => {
     let live = true;
@@ -48,6 +50,7 @@ export function SensorPage({ data, id, now, rev, notify, reload }: { data: Overv
 
   if (!sensor) return <div className="card p-5 text-sm">This sensor does not exist (any more). <a className="text-accent underline" href="#/">Back to the overview</a></div>;
   const s = sensor;
+  const snoozed = !!s.snooze_until && s.snooze_until > now;
   const low = !!data.types?.[s.type]?.low;
   const lim = [s.warn != null ? `warning ${low ? "≤" : "≥"} ${s.warn}` : "", s.crit != null ? `down ${low ? "≤" : "≥"} ${s.crit}` : ""].filter(Boolean).join(" · ");
 
@@ -59,6 +62,7 @@ export function SensorPage({ data, id, now, rev, notify, reload }: { data: Overv
     if (!window.confirm("Delete this sensor and its history?")) return;
     try { await api(`/api/sensors/${s.id}`, "DELETE"); window.location.hash = `#/device/${device.id}`; reload(); } catch (e) { notify((e as Error).message, "err"); }
   };
+  const unack = async () => { try { await api(`/api/sensors/${s.id}/ack`, "DELETE"); notify("Acknowledgement removed", "ok"); reload(); } catch (e) { notify((e as Error).message, "err"); } };
   const openEdit = async () => { try { setFull(await api<Sensor>(`/api/sensors/${s.id}`)); setEditing(true); } catch (e) { notify((e as Error).message, "err"); } };
 
   return (
@@ -71,7 +75,9 @@ export function SensorPage({ data, id, now, rev, notify, reload }: { data: Overv
         <span className="flex-1" />
         <div className="flex flex-wrap gap-2">
           {canOp ? <Btn onClick={() => void post("check")}>Check now</Btn> : null}
-          {canOp && s.enabled && s.status !== "up" && s.status !== "unknown" && !s.ack_by ? <Btn onClick={() => void post("ack")}>Acknowledge</Btn> : null}
+          {canOp && s.enabled && s.status !== "up" && s.status !== "unknown" && !s.ack_by ? <Btn onClick={() => setAck("ack")}>Acknowledge…</Btn> : null}
+          {canOp && s.enabled && !snoozed ? <Btn onClick={() => setAck("snooze")}>Snooze…</Btn> : null}
+          {canOp && (s.ack_by || snoozed) ? <Btn onClick={() => void unack()}>{snoozed ? "End snooze" : "Remove acknowledgement"}</Btn> : null}
           {canOp ? <Btn onClick={() => void post(s.enabled ? "pause" : "resume")}>{s.enabled ? "Pause" : "Resume"}</Btn> : null}
           {admin ? <Btn onClick={() => void openEdit()}>Edit</Btn> : null}
           {admin ? <Btn kind="danger" onClick={() => void del()}>Delete</Btn> : null}
@@ -82,7 +88,8 @@ export function SensorPage({ data, id, now, rev, notify, reload }: { data: Overv
         {([["In this state since", s.since ? `${when(s.since)} (${ago(s.since, now)})` : "–"], ["Last check", s.last_check ? ago(s.last_check, now) + " ago" : "never"], ["Interval", `${s.interval} s`], ["Limits", lim || "none"]] as [string, string][])
           .map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="m-0 font-semibold">{v}</dd></div>)}
         <div className="sm:col-span-2 lg:col-span-4 text-muted">{s.message}</div>
-        {s.ack_by ? <div className="sm:col-span-2 lg:col-span-4">✔ Acknowledged by {s.ack_by}{s.ack_ts ? ` · ${ago(s.ack_ts, now)} ago` : ""}</div> : null}
+        {s.ack_ts ? <div className="sm:col-span-2 lg:col-span-4">✔ Acknowledged by {s.ack_by}{` · ${ago(s.ack_ts, now)} ago`}{s.ack_note ? <> · <i>{s.ack_note}</i></> : null}</div> : null}
+        {snoozed ? <div className="sm:col-span-2 lg:col-span-4">💤 Snoozed until {when(s.snooze_until)}{s.ack_by ? ` by ${s.ack_by}` : ""}{!s.ack_ts && s.ack_note ? <> · <i>{s.ack_note}</i></> : null}. No notifications for this sensor until then.</div> : null}
       </dl>
 
       {up && AVAIL.includes(s.type) ? (
@@ -115,6 +122,7 @@ export function SensorPage({ data, id, now, rev, notify, reload }: { data: Overv
         </div>
       </section>
 
+      {ack ? <AckDialog sensor={s} device={device.name} snoozeFirst={ack === "snooze"} notify={notify} onClose={() => setAck("")} onDone={() => { setAck(""); reload(); }} /> : null}
       {editing && full ? <SensorForm sensor={full} devices={data.devices} types={data.types ?? {}} notify={notify} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} /> : null}
       {showBeat && beat ? (
         <Modal title="Heartbeat examples" onClose={() => setShowBeat(false)} wide>

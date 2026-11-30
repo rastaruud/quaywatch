@@ -154,6 +154,9 @@ Everybody can choose what the overview shows (**Customize**), save filters on Ma
 ## Stacks and the busiest containers
 On **Manage**, select a stack to get *Start all*, *Stop all*, *Restart all* and (admins) *Update all*. Quaywatch uses the "depends on" setting of each device: parents are started and updated first and stopped last, so a VPN container comes up before the apps behind it. The overview panel **Busiest containers** ranks containers by CPU, memory or network (needs the matching sensors) with the 7-day average, or by image age (local host and added Docker hosts).
 
+## Notes, snooze and the command palette
+Press **Ctrl+K** (⌘K on a Mac) anywhere to jump to a page, device, sensor or stack. When a problem is shown, **Acknowledge…** takes a note and an optional snooze; a snoozed sensor sends no notifications until the time is over. The update dialog of a container links to the release notes of its image. Recovery codes for two-factor sign-in are 20 characters long (older, shorter codes keep working until they are used).
+
 ## Updates and the status page
 - **Automatic updates:** per container, either a time (`03:30`, every day) or the word `window`: updated only inside the **update window** (Settings › General: days and hours, may run over midnight) and only when a newer image is waiting. After each update the new container must stay up (and healthy, if it has a health check); otherwise the old one is put back and you are told.
 - **Public status page** (`/status`): mark devices with "Show on the public status page". It can be open to everybody who reaches the address, or restricted to the **secret link** (`/status?key=...`) that Settings › Integrations › Status page shows; "New link" makes the old one stop working.

@@ -67,16 +67,6 @@ export function Sidebar({ brand, role, user, auth, attention, route }: { brand: 
 export function SearchBox({ devices }: { devices: Device[] }) {
   const [q, setQ] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        input.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", on);
-    return () => window.removeEventListener("keydown", on);
-  }, []);
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!s) return [];
@@ -96,9 +86,11 @@ export function SearchBox({ devices }: { devices: Device[] }) {
             if (e.key === "Escape") { setQ(""); input.current?.blur(); }
           }}
           aria-label="Search devices and containers" autoComplete="off" name="qw-find" spellCheck={false} enterKeyHint="search"
-          placeholder="Search or jump to…  Ctrl K"
-          className="w-full min-w-0 bg-transparent md:w-[220px] text-ink outline-none placeholder:text-muted"
+          placeholder="Search devices…"
+          className="w-full min-w-0 bg-transparent md:w-[170px] text-ink outline-none placeholder:text-muted"
         />
+        <button type="button" onClick={() => window.dispatchEvent(new Event("qw:palette"))} aria-label="Open the command palette (Ctrl K)" title="Command palette (Ctrl K)"
+          className="inline-flex min-h-[32px] shrink-0 items-center rounded-md border border-line px-2 text-[11px] font-semibold text-muted hover:text-ink">Ctrl K</button>
       </label>
       {hits.length > 0 ? (
         <ul className="card absolute inset-x-0 z-20 mt-1 list-none md:inset-x-auto md:right-0 md:w-[300px] overflow-hidden p-1 shadow-lg">

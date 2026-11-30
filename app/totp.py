@@ -50,10 +50,14 @@ def uri(secret, account, issuer):
 
 
 # ------------------------------------------------------------ recovery codes ----
+CODE_GROUPS, CODE_GROUP_LEN = 4, 5          # new codes: 20 characters like 'k7m2q-x9f4a-b8w3n-e5t6v'
+CODE_LENGTHS = (8, CODE_GROUPS * CODE_GROUP_LEN)   # 8 = the short codes of older versions, which keep working
+
+
 def new_recovery_codes(n=10):
-    """Human friendly single-use codes like 'k3f9-x2m7' (8 chars, no look-alikes)."""
+    """Single-use codes in 4 groups of 5 characters (about 99 bits, no look-alike characters)."""
     alpha = "abcdefghjkmnpqrstuvwxyz23456789"
-    return ["".join(secrets.choice(alpha) for _ in range(4)) + "-" + "".join(secrets.choice(alpha) for _ in range(4)) for _ in range(n)]
+    return ["-".join("".join(secrets.choice(alpha) for _ in range(CODE_GROUP_LEN)) for _ in range(CODE_GROUPS)) for _ in range(n)]
 
 
 def norm_recovery(code):

@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import alerts, auth, auth_routes, autorestart, backup, common, db, dockerops, dockerwatch, hosts, installers, live, logsearch, maint, notify, oidc, passhash, passkeys, sensors, statuspage, stats, triggers
-from . import noise, stackops, top, updatecheck
+from . import noise, releasenotes, snooze, stackops, top, updatecheck
 from .common import NAME, TAGLINE, ACCENT, LOGO_URL, BRANDING_DIR, VERSION, audit, ctx as _ctx, hash_token as _hash
 from .auth_routes import guard, login, login_mfa, logout, login_page, LoginIn, public_base, add_key, list_keys, del_key, KeyIn  # noqa: F401
 
@@ -89,9 +89,13 @@ async def apply_result(s, device, res: sensors.Result):
               "sensor_name": s["name"], "old": old, "new": status, "message": msg}
         db.x("INSERT INTO events(ts, sensor_id, device_name, sensor_name, old, new, message) VALUES (?,?,?,?,?,?,?)",
              (now, s["id"], device["name"], s["name"], old, status, msg + note))
-        db.x("UPDATE sensors SET ack_by='', ack_ts=NULL WHERE id=?", (s["id"],))       # a new state needs a new acknowledgement
+        db.x("UPDATE sensors SET ack_by='', ack_ts=NULL, ack_note='' WHERE id=?", (s["id"],))       # a new state needs a new acknowledgement
+        srow = db.one("SELECT snooze_until FROM sensors WHERE id=?", (s["id"],))
+        snz = snooze.active(srow["snooze_until"] if srow else None, now)
+        if snz and not mw and not par:
+            db.x("UPDATE events SET message=message||' [snoozed]' WHERE ts=? AND sensor_id=?", (now, s["id"]))
         # notify: problems always; recovery only when coming back from a problem; never during maintenance or while a parent device is down
-        if not mw and not par and (status in ("warning", "down") or (status == "up" and old in ("warning", "down"))):
+        if not mw and not par and not snz and (status in ("warning", "down") or (status == "up" and old in ("warning", "down"))):
             flap = noise.note_change(s["id"], s["name"], now)
             if flap == "quiet":
                 db.x("UPDATE events SET message=message||' [flapping: alert held back]' WHERE ts=? AND sensor_id=?", (now, s["id"]))
@@ -1067,6 +1071,23 @@ async def top_list(metric: str = "cpu", limit: int = 10):
     if metric not in top.METRICS:
         raise HTTPException(400, "metric must be cpu, mem, net or age")
     return {"metric": metric, "rows": await asyncio.to_thread(top.rows, metric, None, limit)}
+
+
+@app.get("/api/containers/{name}/release-notes")
+async def container_release_notes(name: str):
+    """Link to the release page of the image a container runs (for the update dialog)."""
+    def fetch():
+        c = sensors.get_container(name)
+        image = (c.attrs.get("Config") or {}).get("Image", "")
+        try:
+            labels = c.image.labels or {}
+        except Exception:
+            labels = {}
+        return {"image": image, **releasenotes.guess(image, labels)}
+    try:
+        return await asyncio.to_thread(fetch)
+    except Exception as e:
+        raise _docker_error(e)
 
 
 @app.get("/api/containers/{name}/logs")

@@ -59,7 +59,7 @@ def test_recovery_codes():
     codes = totp.new_recovery_codes(10)
     assert len(codes) == 10 and len(set(codes)) == 10
     for c in codes:
-        assert len(c) == 9 and c[4] == "-"
+        assert len(c) == 23 and c[5] == "-" and c.count("-") == 3
     c = codes[0]
     assert totp.hash_recovery(c) == totp.hash_recovery(c.upper()) == totp.hash_recovery(c.replace("-", " "))
     assert totp.hash_recovery(c) != totp.hash_recovery(codes[1])

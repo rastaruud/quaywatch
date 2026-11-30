@@ -9,7 +9,7 @@ from typing import Optional
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from . import common, db, mailer, maint, stats
+from . import common, db, mailer, maint, snooze, stats
 from .common import audit, kv_bool, kv_get, kv_set
 
 SCOPES = ("all", "device", "tag", "stack", "type")
@@ -94,8 +94,8 @@ async def _send_rule_mail(rule, ev, device, sensor, to=None, prefix=""):
 
 def _still(sensor_id, status, since):
     """Is the sensor still in this problem (not recovered, not acknowledged, not in maintenance)?"""
-    cur = db.one("SELECT status, since, ack_ts, device_id FROM sensors WHERE id=?", (sensor_id,))
-    if not cur or cur["status"] != status or cur["ack_ts"]:
+    cur = db.one("SELECT status, since, ack_ts, snooze_until, device_id FROM sensors WHERE id=?", (sensor_id,))
+    if not cur or cur["status"] != status or cur["ack_ts"] or snooze.active(cur["snooze_until"]):
         return False
     if maint.active(cur["device_id"], time.time()):
         return False
@@ -497,16 +497,41 @@ async def put_base_url(b: BaseIn):
     return {"base_url": u}
 
 
-async def ack_sensor(sid: int):
+class AckIn(BaseModel):
+    note: str = Field(default="", max_length=400)
+    snooze_hours: int = Field(default=0, ge=0, le=snooze.MAX_HOURS)
+
+
+async def ack_sensor(sid: int, body: Optional[AckIn] = None):
+    """Acknowledge a problem (stops escalation) with an optional note; snooze_hours also holds back all notifications of the sensor
+    for that long, even when it is not in a problem (planned work)."""
+    body = body or AckIn()
     s = db.one("SELECT s.id, s.status, s.name, d.name AS dname FROM sensors s JOIN devices d ON d.id=s.device_id WHERE s.id=?", (sid,))
     if not s:
         raise HTTPException(404, "sensor not found")
-    if s["status"] not in ("down", "warning"):
-        raise HTTPException(400, "only a sensor with a problem can be acknowledged")
+    problem = s["status"] in ("down", "warning")
+    if not problem and not body.snooze_hours:
+        raise HTTPException(400, "only a sensor with a problem can be acknowledged (or snooze it for a while)")
     who = common.ctx.get()[0]
-    db.x("UPDATE sensors SET ack_by=?, ack_ts=? WHERE id=?", (who, time.time(), sid))
-    audit("alert acknowledged", f"{s['dname']} / {s['name']}")
-    return {"ok": True, "by": who}
+    note = snooze.clean_note(body.note)
+    now = time.time()
+    until = snooze.until(body.snooze_hours, now) if body.snooze_hours else None
+    if problem:
+        db.x("UPDATE sensors SET ack_by=?, ack_ts=?, ack_note=?, snooze_until=COALESCE(?, snooze_until) WHERE id=?", (who, now, note, until, sid))
+    else:
+        db.x("UPDATE sensors SET ack_by=?, ack_note=?, snooze_until=? WHERE id=?", (who, note, until, sid))
+    audit("alert snoozed" if until else "alert acknowledged", f"{s['dname']} / {s['name']}", (f"{body.snooze_hours} h" if until else "") + (f" – {note}" if note else ""))
+    return {"ok": True, "by": who, "snooze_until": until}
+
+
+async def unack_sensor(sid: int):
+    """Remove the acknowledgement and the snooze of a sensor."""
+    s = db.one("SELECT s.id, s.name, d.name AS dname FROM sensors s JOIN devices d ON d.id=s.device_id WHERE s.id=?", (sid,))
+    if not s:
+        raise HTTPException(404, "sensor not found")
+    db.x("UPDATE sensors SET ack_by='', ack_ts=NULL, ack_note='', snooze_until=NULL WHERE id=?", (sid,))
+    audit("acknowledgement removed", f"{s['dname']} / {s['name']}")
+    return {"ok": True}
 
 
 def register(app):
@@ -526,3 +551,4 @@ def register(app):
     app.put("/api/mail/updates-digest")(put_updates_digest)
     app.post("/api/mail/updates-digest/send")(send_updates_now)
     app.post("/api/sensors/{sid}/ack")(ack_sensor)
+    app.delete("/api/sensors/{sid}/ack")(unack_sensor)

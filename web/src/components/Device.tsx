@@ -6,6 +6,7 @@ import type { Overview, Role, Sensor } from "../types";
 import { ago } from "../time";
 import { Badge, Btn, when, type Notify } from "./settings/kit";
 import { DeviceForm, ExecDialog, MuteDialog, SensorForm } from "./Forms";
+import { UpdateConfirm } from "./UpdateConfirm";
 
 const DOT: Record<Worst, string> = { down: "bg-down-solid", warning: "bg-warn-solid", unknown: "bg-muted", paused: "bg-paused-solid", up: "bg-up-solid" };
 const TILE: Record<string, string> = { up: "border-line", warning: "border-warn-line", down: "border-down-line", unknown: "border-line" };
@@ -19,7 +20,7 @@ export function DevicePage({ data, id, now, rev, notify, reload }: { data: Overv
   const canOp = role !== "viewer" && !data.readonly;
   const admin = role === "admin" && !data.readonly;
   const [info, setInfo] = useState<CtrInfo | null>(null);
-  const [dlg, setDlg] = useState<"edit" | "sensor" | "mute" | "exec" | null>(null);
+  const [dlg, setDlg] = useState<"edit" | "sensor" | "mute" | "exec" | "update" | null>(null);
   const [busy, setBusy] = useState(false);
   const ref = device && isContainer(device) ? device.ext_id : null;
 
@@ -43,7 +44,7 @@ export function DevicePage({ data, id, now, rev, notify, reload }: { data: Overv
     setBusy(false); reload(); window.setTimeout(reload, 2500);
   };
   const update = async () => {
-    if (!window.confirm(`Pull the newest image for “${ref}” and recreate the container?\nIf the new one does not come up, the old one is restored; otherwise the old one is deleted.`)) return;
+    setDlg(null);
     setBusy(true); notify(`Updating ${ref} … this can take a few minutes`, "ok");
     try { const r = await api<{ message: string; updated: boolean; rolled_back: boolean }>(`/api/containers/${encodeURIComponent(ref!)}/update`, "POST"); notify(r.message, r.rolled_back ? "err" : "ok"); } catch (e) { notify((e as Error).message, "err"); }
     setBusy(false); reload(); window.setTimeout(reload, 2500);
@@ -70,7 +71,7 @@ export function DevicePage({ data, id, now, rev, notify, reload }: { data: Overv
             <Btn disabled={busy || !running} onClick={() => void act("restart")}>⟳ Restart</Btn>
             <Btn kind="danger" disabled={busy || !running} onClick={() => void act("stop")}>■ Stop</Btn>
           </>) : null}
-          {ref && admin ? <Btn disabled={busy} onClick={() => void update()}>⬆ Update now</Btn> : null}
+          {ref && admin ? <Btn disabled={busy} onClick={() => setDlg("update")}>⬆ Update now</Btn> : null}
           {ref && admin && info?.exec_enabled && running ? <Btn onClick={() => setDlg("exec")}>⌨ Run command</Btn> : null}
           {ref && role !== "viewer" ? <a className="btn min-h-[40px]" href={`#/logs?c=${encodeURIComponent(ref)}`}>Logs</a> : null}
           {canOp && !device.maint ? <Btn onClick={() => setDlg("mute")}>Mute alerts…</Btn> : null}
@@ -116,6 +117,7 @@ export function DevicePage({ data, id, now, rev, notify, reload }: { data: Overv
       </section>
 
       {dlg === "edit" ? <DeviceForm device={device} devices={data.devices} notify={notify} onClose={() => setDlg(null)} onSaved={() => { setDlg(null); reload(); }} /> : null}
+      {dlg === "update" ? <UpdateConfirm name={device.name} ext={ref!} onClose={() => setDlg(null)} onConfirm={() => void update()} /> : null}
       {dlg === "sensor" ? <SensorForm deviceId={device.id} devices={data.devices} types={data.types ?? {}} notify={notify} onClose={() => setDlg(null)} onSaved={(sid) => { setDlg(null); reload(); window.location.hash = `#/sensor/${sid}`; }} /> : null}
       {dlg === "mute" ? <MuteDialog device={device} notify={notify} onClose={() => setDlg(null)} onDone={() => { setDlg(null); reload(); }} /> : null}
       {dlg === "exec" && ref ? <ExecDialog name={ref} onClose={() => setDlg(null)} /> : null}

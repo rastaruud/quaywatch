@@ -6,6 +6,8 @@ import { ago, dur } from "../time";
 import type { Hideable, LinkState, Overview, Sensor } from "../types";
 import { MaintPanel } from "./MaintPanel";
 import { TopList } from "./TopList";
+import { AckDialog } from "./AckDialog";
+import { UpdateConfirm } from "./UpdateConfirm";
 import { UpdateNotice } from "./UpdateNotice";
 import { Icon, KIND, Panel, Spark } from "./ui";
 
@@ -51,15 +53,14 @@ function useAct(notify: Notify, reload: () => void) {
 
 function Actions({ issue, canAct, notify, reload }: { issue: Issue; canAct: boolean; notify: Notify; reload: () => void }) {
   const { busy, run } = useAct(notify, reload);
+  const [dlg, setDlg] = useState<"" | "ack" | "update">("");
   const d = issue.device;
   const ref = d.ext_id ? encodeURIComponent(d.ext_id) : "";
   const k = issue.key;
   return (
     <div className="flex flex-wrap gap-2">
       {canAct && issue.kind !== "update" && !issue.acked ? (
-        <button type="button" className="btn" disabled={busy !== ""} onClick={() => void run(`ack${k}`, "Acknowledge", `/api/sensors/${issue.sensor.id}/ack`)}>
-          {busy === `ack${k}` ? "…" : "Acknowledge"}
-        </button>
+        <button type="button" className="btn" disabled={busy !== ""} onClick={() => setDlg("ack")}>Acknowledge…</button>
       ) : null}
       {canAct && issue.kind !== "update" && isContainer(d) ? (
         <button type="button" className="btn" disabled={busy !== ""} onClick={() => void run(`rs${k}`, "Restart", `/api/containers/${ref}/restart`, `Restart ${d.name}?`)}>
@@ -67,11 +68,13 @@ function Actions({ issue, canAct, notify, reload }: { issue: Issue; canAct: bool
         </button>
       ) : null}
       {canAct && issue.kind === "update" && isContainer(d) ? (
-        <button type="button" className="btn" disabled={busy !== ""} onClick={() => void run(`up${k}`, "Update", `/api/containers/${ref}/update`, `Update ${d.name} to the newer image? It is rolled back automatically if the new one does not start.`)}>
+        <button type="button" className="btn" disabled={busy !== ""} onClick={() => setDlg("update")}>
           {busy === `up${k}` ? "Updating…" : "Update now"}
         </button>
       ) : null}
       <a className="btn" href={`#/device/${d.id}`}>Details</a>
+      {dlg === "ack" ? <AckDialog sensor={issue.sensor} device={d.name} notify={notify} onClose={() => setDlg("")} onDone={() => { setDlg(""); reload(); }} /> : null}
+      {dlg === "update" ? <UpdateConfirm name={d.name} ext={d.ext_id ?? ""} onClose={() => setDlg("")} onConfirm={() => { setDlg(""); void run(`up${k}`, "Update", `/api/containers/${ref}/update`); }} /> : null}
     </div>
   );
 }
@@ -105,7 +108,8 @@ function IssueCard({ issue, now, rev, canAct, notify, reload }: { issue: Issue; 
       <div className="flex items-center gap-2 text-xs font-bold">
         <span className={`rounded-md px-2 py-0.5 ${k.chip}`}>{k.label}</span>
         <span className="font-medium text-muted">{dur(now - issue.since)}</span>
-        {issue.acked ? <span className="rounded-md border border-line px-2 py-0.5 font-medium text-muted">Acknowledged{issue.sensor.ack_by ? ` by ${issue.sensor.ack_by}` : ""}</span> : null}
+        {issue.acked ? <span className="rounded-md border border-line px-2 py-0.5 font-medium text-muted">{issue.sensor.snooze_until && issue.sensor.snooze_until > now ? "Snoozed" : "Acknowledged"}{issue.sensor.ack_by ? ` by ${issue.sensor.ack_by}` : ""}</span> : null}
+        {issue.acked && issue.sensor.ack_note ? <span className="min-w-0 truncate font-medium italic text-muted" title={issue.sensor.ack_note}>{issue.sensor.ack_note}</span> : null}
       </div>
       <div className="text-base font-bold">{issueTitle(issue)}</div>
       {sub ? <div className="text-[13px] text-muted">{sub}</div> : null}

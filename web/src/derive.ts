@@ -46,7 +46,7 @@ export function buildIssues(devices: Device[], now: number): Issue[] {
         device: d,
         sensor: s,
         since: s.since ?? s.last_check ?? now,
-        acked: !!s.ack_ts,
+        acked: !!s.ack_ts || (!!s.snooze_until && s.snooze_until > now),
         dependents: kind === "down" ? children.get(d.id) ?? [] : [],
       });
     }
