@@ -204,6 +204,27 @@ def update_container(ref, settle=10, wait=45):
             pass
 
 
+PULL_WAITS = (5, 15, 40)        # seconds to wait before the 2nd, 3rd and 4th try when a registry says "too many requests"
+
+
+def is_rate_limit(exc):
+    """True for the 429 / toomanyrequests answer of a registry (also seen with lscr.io and ghcr.io)."""
+    return getattr(exc, "status_code", None) == 429 or "toomanyrequests" in str(exc).lower() or "too many requests" in str(exc).lower()
+
+
+def pull_with_retry(pull, image_ref, sleep=time.sleep, waits=PULL_WAITS):
+    """Run pull(image_ref); when the registry rate-limits, wait and try again a few times before giving up."""
+    for i in range(len(waits) + 1):
+        try:
+            return pull(image_ref)
+        except Exception as e:
+            if not is_rate_limit(e):
+                raise
+            if i == len(waits):
+                raise UpdateError(f"the registry keeps answering 'too many requests' for {image_ref} – wait a few minutes and try again") from e
+            sleep(waits[i])
+
+
 def _update_container(ref, settle, wait):
     host, name = sensors.split_ref(ref)
     cl = sensors.docker_action_client(host, 600)
@@ -218,7 +239,7 @@ def _update_container(ref, settle, wait):
     if not image_ref or image_ref.startswith("sha256:") or "@sha256:" in image_ref:
         raise UpdateError("the container uses a pinned image (digest), nothing to update")
     old_image_id = old.attrs.get("Image")
-    img = cl.images.pull(image_ref)
+    img = pull_with_retry(cl.images.pull, image_ref)
     img = img[0] if isinstance(img, list) else img
     if img.id == old_image_id:
         return {"updated": False, "message": f"{image_ref} is already the newest image"}
