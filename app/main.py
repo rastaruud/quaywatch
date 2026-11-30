@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import alerts, auth, auth_routes, autorestart, backup, common, db, dockerops, dockerwatch, hosts, installers, live, logsearch, maint, notify, oidc, passhash, passkeys, sensors, statuspage, stats, triggers
-from . import certdisc, noise, releasenotes, report_routes, snooze, stackops, top, updatecheck
+from . import certdisc, deps, noise, push_routes, releasenotes, report_routes, snooze, stackops, top, updatecheck
 from .common import NAME, TAGLINE, ACCENT, LOGO_URL, BRANDING_DIR, VERSION, audit, ctx as _ctx, hash_token as _hash
 from .auth_routes import guard, login, login_mfa, logout, login_page, LoginIn, public_base, add_key, list_keys, del_key, KeyIn  # noqa: F401
 
@@ -110,19 +110,20 @@ async def apply_result(s, device, res: sensors.Result):
 PARENT_TYPES = ("docker_status", "agent_status", "ping", "http", "port", "docker_host")
 
 
+def _parents_of(did):
+    row = db.one("SELECT parent_id, parent_ids FROM devices WHERE id=?", (did,))
+    return deps.parents(row) if row else []
+
+
+def _is_down(pid):
+    return bool(db.one("SELECT 1 FROM sensors WHERE device_id=? AND enabled=1 AND status='down' AND type IN (%s) LIMIT 1" % ",".join("?" * len(PARENT_TYPES)),
+                       (pid, *PARENT_TYPES)))
+
+
 def parent_down(device):
-    """The device this one depends on (directly or further up) if its availability sensor is down, else None."""
-    seen, pid = set(), device.get("parent_id")
-    while pid and pid not in seen and len(seen) < 6:
-        seen.add(pid)
-        p = db.one("SELECT id, name, parent_id FROM devices WHERE id=?", (pid,))
-        if not p:
-            return None
-        if db.one("SELECT 1 FROM sensors WHERE device_id=? AND enabled=1 AND status='down' AND type IN (%s) LIMIT 1" % ",".join("?" * len(PARENT_TYPES)),
-                  (pid, *PARENT_TYPES)):
-            return p
-        pid = p["parent_id"]
-    return None
+    """The device this one depends on (directly or further up, through any of its parents) if its availability sensor is down, else None."""
+    pid = deps.down_ancestor(deps.parents(device), _parents_of, _is_down)
+    return db.one("SELECT id, name, parent_id FROM devices WHERE id=?", (pid,)) if pid else None
 
 
 def _audit_auto(action, target, detail=""):
@@ -315,6 +316,7 @@ installers.register(app)
 hosts.register(app)
 backup.register(app)
 report_routes.register(app)
+push_routes.register(app)
 statuspage.register(app)
 
 
@@ -327,7 +329,8 @@ class DeviceIn(BaseModel):
     autorestart: bool = False
     ar_max: int = Field(default=3, ge=1, le=20)           # restarts per hour before giving up
     ar_delay: int = Field(default=60, ge=10, le=3600)     # seconds a container must be down first
-    parent_id: Optional[int] = None                       # alerts of this device are muted while the parent is down
+    parent_id: Optional[int] = None                       # old single parent (still accepted)
+    parent_ids: Optional[List[int]] = Field(default=None, max_length=20)   # alerts of this device are muted while any of these is down
     public: bool = False                                  # show on the public status page
     auto_update: str = Field(default="", max_length=6)    # "HH:MM" = pull + recreate every day at that time; "window" = only when a newer image is waiting, inside the update window
 
@@ -406,22 +409,21 @@ def check_auto_update(d, dev):
     return v
 
 
-def check_parent(did, pid):
-    """The device this one depends on: must exist and must not lead back to this device."""
-    if not pid:
-        return None
-    if did is not None and pid == did:
-        raise HTTPException(400, "a device cannot depend on itself")
-    seen, cur = set(), pid
-    while cur and cur not in seen:
-        if cur == did:
-            raise HTTPException(400, "that would create a loop of dependencies")
-        seen.add(cur)
-        row = db.one("SELECT parent_id FROM devices WHERE id=?", (cur,))
-        if row is None:
-            raise HTTPException(400, "the device it depends on does not exist")
-        cur = row["parent_id"]
-    return pid
+def check_parents(did, ids):
+    """The devices this one depends on: must exist, not be the device itself, and not lead back to it. Returns the cleaned list."""
+    out, err = deps.clean(ids, did, lambda i: bool(db.one("SELECT 1 FROM devices WHERE id=?", (i,))), _parents_of)
+    if err:
+        raise HTTPException(400, err)
+    return out
+
+
+def wanted_parents(d):
+    """The parents a DeviceIn asks for: parent_ids when given, else the old single parent_id."""
+    return d.parent_ids if d.parent_ids is not None else ([d.parent_id] if d.parent_id else [])
+
+
+def _parent_cols(ids):
+    return (ids[0] if ids else None, deps.dump(ids))
 
 
 def check_url(url):
@@ -629,6 +631,7 @@ async def overview():
         w = mw.get(d["id"]) or mw.get(None)
         d["maint"] = {"name": w["name"], "until": w["end_ts"] if w["kind"] == "once" else None, "auto": bool(w["auto"])} if w else None
         d["autorestart"] = bool(d["autorestart"])
+        d["parent_ids"] = deps.parents(d)
         a = agents.get(d["id"])
         if a:
             try:
@@ -649,9 +652,9 @@ async def add_device(d: DeviceIn):
     url = check_url(d.url)
     if d.autorestart:
         raise HTTPException(400, "auto-restart only works for Docker containers")
-    pid = check_parent(None, d.parent_id)
-    did = db.x("INSERT INTO devices(name, host, source, created, url, url_auto, tags, parent_id, public) VALUES (?,?, 'manual', ?, ?, ?, ?, ?, ?)",
-               (d.name.strip(), d.host.strip(), time.time(), url, 0 if url else 1, norm_tags(d.tags), pid, int(d.public)))
+    pcols = _parent_cols(check_parents(None, wanted_parents(d)))
+    did = db.x("INSERT INTO devices(name, host, source, created, url, url_auto, tags, parent_id, parent_ids, public) VALUES (?,?, 'manual', ?, ?, ?, ?, ?, ?, ?)",
+               (d.name.strip(), d.host.strip(), time.time(), url, 0 if url else 1, norm_tags(d.tags), *pcols, int(d.public)))
     audit("device added", d.name.strip())
     return db.one("SELECT * FROM devices WHERE id=?", (did,))
 
@@ -665,10 +668,10 @@ async def edit_device(did: int, d: DeviceIn):
     check_autorestart(d, old)
     # an emptied URL goes back to auto-detection; an unchanged one keeps its current mode
     auto = 1 if not url else (old["url_auto"] if url == old["url"] else 0)
-    pid = check_parent(did, d.parent_id)
+    pcols = _parent_cols(check_parents(did, wanted_parents(d)))
     au = check_auto_update(d, old)
-    db.x("UPDATE devices SET name=?, host=?, url=?, url_auto=?, tags=?, autorestart=?, ar_max=?, ar_delay=?, parent_id=?, public=?, auto_update=? WHERE id=?",
-         (d.name.strip(), d.host.strip(), url, auto, norm_tags(d.tags), int(d.autorestart), d.ar_max, d.ar_delay, pid, int(d.public), au, did))
+    db.x("UPDATE devices SET name=?, host=?, url=?, url_auto=?, tags=?, autorestart=?, ar_max=?, ar_delay=?, parent_id=?, parent_ids=?, public=?, auto_update=? WHERE id=?",
+         (d.name.strip(), d.host.strip(), url, auto, norm_tags(d.tags), int(d.autorestart), d.ar_max, d.ar_delay, *pcols, int(d.public), au, did))
     audit("device edited", d.name.strip(), "auto-restart " + ("on" if d.autorestart else "off"))
     return db.one("SELECT * FROM devices WHERE id=?", (did,))
 
@@ -682,7 +685,7 @@ class DevBulkIn(BaseModel):
 @app.post("/api/devices/bulk")
 async def devices_bulk(b: DevBulkIn):
     """Manage page: one change for many devices (monitoring on/off, tags, status page, auto-restart, update time, mute, delete)."""
-    actions = ("pause", "resume", "tag_add", "tag_remove", "public", "unpublic", "autorestart_on", "autorestart_off", "update_at", "mute", "unmute", "parent", "delete")
+    actions = ("pause", "resume", "tag_add", "tag_remove", "public", "unpublic", "autorestart_on", "autorestart_off", "update_at", "mute", "unmute", "parent", "parent_add", "delete")
     if b.action not in actions:
         raise HTTPException(400, "unknown action")
     devs = [d for d in (db.one("SELECT * FROM devices WHERE id=?", (i,)) for i in dict.fromkeys(b.ids)) if d]
@@ -702,8 +705,10 @@ async def devices_bulk(b: DevBulkIn):
         except Exception:
             raise HTTPException(400, "minutes must be between 1 and 43200")
     pid = None
-    if b.action == "parent":
+    if b.action in ("parent", "parent_add"):
         pid = int(b.value) if b.value.strip().isdigit() else None
+        if b.action == "parent_add" and pid is None:
+            raise HTTPException(400, "choose the device to add")
     for d in devs:
         is_ctr = d["source"] == "docker" and not str(d["ext_id"] or "").startswith("__host__")
         if b.action == "pause":
@@ -730,13 +735,13 @@ async def devices_bulk(b: DevBulkIn):
             for w in db.q("SELECT * FROM maintenance WHERE device_id=? AND kind='once'", (d["id"],)):
                 if maint.window_active(w, time.time()):
                     db.x("DELETE FROM maintenance WHERE id=?", (w["id"],))
-        elif b.action == "parent":
-            if pid is not None:
-                try:
-                    check_parent(d["id"], pid)
-                except HTTPException:
-                    skipped.append(d["name"]); continue
-            db.x("UPDATE devices SET parent_id=? WHERE id=?", (pid, d["id"]))
+        elif b.action in ("parent", "parent_add"):
+            want = ([] if pid is None else [pid]) if b.action == "parent" else [*deps.parents(d), pid]
+            try:
+                ids = check_parents(d["id"], want)
+            except HTTPException:
+                skipped.append(d["name"]); continue
+            db.x("UPDATE devices SET parent_id=?, parent_ids=? WHERE id=?", (*_parent_cols(ids), d["id"]))
         elif b.action == "delete":
             db.x("DELETE FROM devices WHERE id=?", (d["id"],))
         done += 1
@@ -1038,7 +1043,7 @@ async def stack_action(stack: str, action: str):
         raise HTTPException(403, "container actions are disabled (READONLY=1)")
     if action not in stackops.ACTIONS:
         raise HTTPException(400, "action must be start, stop, restart or update")
-    devs = [dict(d) for d in db.q("SELECT id, name, parent_id, ext_id FROM devices WHERE source='docker' AND grp=? AND ext_id IS NOT NULL", (stack,))]
+    devs = [dict(d) for d in db.q("SELECT id, name, parent_id, parent_ids, ext_id FROM devices WHERE source='docker' AND grp=? AND ext_id IS NOT NULL", (stack,))]
     if not devs:
         raise HTTPException(404, "no containers in this stack")
     results, skip = [], set()
@@ -1631,10 +1636,23 @@ async def manifest():
     return Response(json.dumps(body), media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
 
 
-SW_JS = ("// Makes the page installable. It deliberately caches nothing: a monitor must always show live data.\n"
+SW_JS = ("// Makes the page installable and shows push notifications. It deliberately caches nothing: a monitor must always show live data.\n"
          "self.addEventListener('install', () => self.skipWaiting());\n"
          "self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));\n"
-         "self.addEventListener('fetch', () => {});\n")
+         "self.addEventListener('fetch', () => {});\n"
+         "self.addEventListener('push', e => {\n"
+         "  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data ? e.data.text() : '' }; }\n"
+         "  e.waitUntil(self.registration.showNotification(d.title || 'Alert', { body: d.body || '', tag: d.tag || 'alert', renotify: d.state !== 'up',\n"
+         "    icon: '/static/icon-192.png', badge: '/static/favicon-32.png', data: { url: d.url || '/' } }));\n"
+         "});\n"
+         "self.addEventListener('notificationclick', e => {\n"
+         "  e.notification.close();\n"
+         "  const url = new URL((e.notification.data && e.notification.data.url) || '/', self.location.origin).href;\n"
+         "  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {\n"
+         "    for (const c of list) { if ('focus' in c) { c.navigate(url).catch(() => undefined); return c.focus(); } }\n"
+         "    return self.clients.openWindow(url);\n"
+         "  }));\n"
+         "});\n")
 
 
 @app.get("/sw.js")

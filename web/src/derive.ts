@@ -21,13 +21,18 @@ export interface Group {
   worst: "down" | "warning" | "up";
 }
 
+/** Ids of everything a device depends on (older servers only send parent_id). */
+export function parentsOf(d: { parent_id: number | null; parent_ids?: number[] }): number[] {
+  return d.parent_ids?.length ? d.parent_ids : d.parent_id != null ? [d.parent_id] : [];
+}
+
 const RANK: Record<Kind, number> = { down: 0, warning: 1, update: 2 };
 
 /** Everything that needs a human: down and warning sensors, plus available image updates. Muted (maintenance) devices are left out. */
 export function buildIssues(devices: Device[], now: number): Issue[] {
   const children = new Map<number, string[]>();
   for (const d of devices) {
-    if (d.parent_id != null) children.set(d.parent_id, [...(children.get(d.parent_id) ?? []), d.name]);
+    for (const p of parentsOf(d)) children.set(p, [...(children.get(p) ?? []), d.name]);
   }
   const out: Issue[] = [];
   for (const d of devices) {

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../../api";
+import { PhoneNotifications } from "./Push";
 import { Badge, Btn, Check, CheckList, Field, FormModal, Intro, Loading, Select, Table, errText, numOr, useLoad, type Notify } from "./kit";
 
 interface Notif { id: number; name: string; type: string; config: Record<string, string | number | null>; states: string; enabled: boolean }
@@ -10,6 +11,7 @@ const FIELDS: Record<string, [string, string, string][]> = {
   ntfy: [["server", "Server (blank = https://ntfy.sh)", "text"], ["topic", "Topic", "text"], ["token", "Access token (optional)", "password"]],
   gotify: [["url", "Gotify server URL", "text"], ["token", "Application token", "password"]],
   pushover: [["token", "Application token", "password"], ["user_key", "Your user key", "password"]],
+  webpush: [],
   email: [["host", "SMTP host", "text"], ["port", "Port", "number"], ["user", "Username", "text"], ["password", "Password", "password"], ["from", "From address", "text"], ["to", "To address", "text"]],
 };
 const STATES: [string, string][] = [["down", "down"], ["warning", "warning"], ["up", "up (recovery)"]];
@@ -23,6 +25,7 @@ export function NotificationsTab({ notify }: { notify: Notify }) {
   return (
     <div className="flex flex-col gap-4">
       <Intro>Sent when a sensor changes state (not during maintenance). “up” is only sent as a recovery after a warning or down. Auto-restart messages go to every channel that sends problems.</Intro>
+      <PhoneNotifications notify={notify} onChanged={() => void reload()} />
       <div><Btn kind="primary" onClick={() => setEdit("new")}>Add notification</Btn></div>
       <Table caption="Notification channels" head={["Name", "Type", "Triggers", "Enabled", ""]} empty={data.length ? undefined : "None configured."}>
         {data.map((n) => (
@@ -54,6 +57,7 @@ function NotifForm({ n, onClose, onSaved }: { n: Notif | null; onClose: () => vo
     <FormModal title={n ? "Edit notification" : "Add notification"} onClose={onClose} onSave={save}>
       <Field label="Name" value={name} onChange={setName} />
       <Select label="Type" value={type} onChange={setType} options={Object.keys(FIELDS).map((t) => [t, t])} />
+      {type === "webpush" ? <p className="m-0 text-sm text-muted">Sends to every phone or browser listed under “Phone notifications”. It needs no settings of its own.</p> : null}
       {FIELDS[type].map(([k, label, t]) => <Field key={type + k} label={label} type={t} value={n?.type === type || cfg[k] !== undefined ? cfg[k] ?? "" : ""} onChange={(v) => setCfg({ ...cfg, [k]: v })} />)}
       <CheckList label="Send on states" all={STATES} value={states} onChange={setStates} />
       <Check label="Enabled" checked={enabled} onChange={setEnabled} />

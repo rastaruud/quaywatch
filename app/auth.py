@@ -244,7 +244,7 @@ def _under(path, prefixes):
 
 ADMIN_GET = ("/api/users", "/api/keys", "/api/audit", "/api/notifications", "/api/alert-rules", "/api/smtp", "/api/hosts", "/api/oidc",
              "/api/agents", "/api/hooks", "/api/backup", "/api/config", "/api/sessions", "/api/installers", "/api/security",
-             "/api/docker", "/api/status-config", "/api/mail", "/api/heartbeat-info", "/api/report")
+             "/api/docker", "/api/status-config", "/api/mail", "/api/heartbeat-info", "/api/report", "/api/push")
 OPERATOR_GET = re.compile(r"^/api/(logsearch|containers/[^/]+/logs)$")
 OPERATOR_WRITE = re.compile(r"^/api/(containers/[^/]+/(start|stop|restart)|stacks/[^/]+/(start|stop|restart)|containers/bulk|sensors/\d+/(pause|resume|check|ack)|"
                             r"devices/\d+/mute|discover)$")

@@ -2,7 +2,12 @@
 
 Newest first. The release notes on GitHub are taken from the section with the same version number.
 
-## Unreleased (towards 2.0.0)
+## 1.9.24
+- **Several "depends on" per device:** a device can now depend on up to eight others (for example a download client on the VPN container *and* the NAS share). Its alerts are held back while any of them is down, the Map draws every link, whole-stack actions order containers by their longest dependency chain, and exports/imports keep all parents. Older exports with one parent still import.
+- **Settings as YAML:** Settings › Backup › "Export as YAML" writes the whole configuration in a readable, fixed order without export time or version numbers, so an unchanged system gives an identical file and `git diff` only shows real changes. Secrets stay masked (a masked value keeps the stored secret on apply). Choose the file again to apply it: devices and settings are added or updated, nothing is deleted, and you see a preview first. YAML files with aliases (`&`/`*`) are refused.
+- **Import from Uptime Kuma 1.x:** choose the JSON file of Kuma's Settings › Backup › Export in the same box. HTTP, keyword, ping, port, DNS and push monitors become devices with one sensor each (HTTPS monitors with certificate expiry also get a certificate sensor, groups become tags, paused monitors stay paused), and Telegram, Discord, ntfy (access token), Gotify, Pushover and webhook notifications are copied with their keys. Everything else is listed as skipped, with the reason. Uptime Kuma 2 has no export file.
+- **Phone notifications (Web Push):** Settings › Notifications › "Phone notifications" turns on alerts for a phone or computer through the browser's own push service: no account and no extra app. Messages are encrypted (RFC 8291) and signed with a key made on first use (VAPID, RFC 8292). Needs an https:// address (Traefik is fine); on an iPhone the page must be added to the home screen first. Each device has a Test button; a device that stops accepting messages is removed automatically. A channel "Phone notifications" is created on the first subscription.
+- **Version numbers:** a version may end in a letter (1.9.24b = second issue of 1.9.24); the update check understands it.
 - **Whole-stack actions:** on Manage, pick a stack and use Start all / Stop all / Restart all (operators) or Update all (admins). The order follows the "depends on" links: parents start first and stop last. A container that cannot be stopped (Quaywatch itself) is skipped and reported.
 - **Busiest containers:** a new overview panel ranks containers by CPU, memory or network (now and 7-day average) or by the age of their image. It can be hidden with Customize.
 - **Image age:** the device page of a container shows when its image was built.

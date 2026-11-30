@@ -32,6 +32,7 @@ export interface Device {
   tags?: string;
   grp?: string | null;       // compose stack
   parent_id: number | null;
+  parent_ids?: number[];       // everything this device depends on (parent_id is the first)
   host_name?: string | null;
   sensors: Sensor[];
   maint: { name: string; until: number | null; auto: boolean } | null;

@@ -1,20 +1,13 @@
 """Whole-stack actions: which containers, in which order (parents first when starting, last when stopping)."""
+from . import deps
 
 
 def order(devs, reverse=False):
-    """Sort the devices of one stack by dependency depth: a device comes after its parent_id (if the parent is in the stack too).
-    reverse=True gives the stop order (children first). Loops in parent_id cannot hang this: depth is capped."""
-    by_id = {d["id"]: d for d in devs}
+    """Sort the devices of one stack by dependency depth: a device comes after all its parents (if they are in the stack too).
+    reverse=True gives the stop order (children first). Loops in the parents cannot hang this: depth is capped."""
+    depth = deps.depth_map(devs)
 
-    def depth(d):
-        n, seen, cur = 0, {d["id"]}, d
-        while cur.get("parent_id") in by_id and cur["parent_id"] not in seen:
-            cur = by_id[cur["parent_id"]]
-            seen.add(cur["id"])
-            n += 1
-        return n
-
-    out = sorted(devs, key=lambda d: (depth(d), str(d.get("name", "")).lower(), d["id"]))
+    out = sorted(devs, key=lambda d: (depth[d["id"]], str(d.get("name", "")).lower(), d["id"]))
     return out[::-1] if reverse else out
 
 

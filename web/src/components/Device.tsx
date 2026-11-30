@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { isContainer, worst, type Worst } from "../derive";
+import { isContainer, parentsOf, worst, type Worst } from "../derive";
 import { tileValue } from "../fmt";
-import type { Overview, Role, Sensor } from "../types";
+import type { Device, Overview, Role, Sensor } from "../types";
 import { ago } from "../time";
 import { Badge, Btn, when, type Notify } from "./settings/kit";
 import { DeviceForm, ExecDialog, MuteDialog, SensorForm } from "./Forms";
@@ -34,7 +34,7 @@ export function DevicePage({ data, id, now, rev, notify, reload }: { data: Overv
   if (!device) return <div className="card p-5 text-sm">This device does not exist (any more). <a className="text-accent underline" href="#/">Back to the overview</a></div>;
   const st = device.sensors.find((s) => s.type === "docker_status" || s.type === "agent_status");
   const running = !!st && st.enabled && (st.status === "up" || st.status === "warning");
-  const parent = device.parent_id ? data.devices.find((d) => d.id === device.parent_id) : null;
+  const parents = parentsOf(device).map((id) => data.devices.find((d) => d.id === id)).filter((d): d is Device => !!d);
   const w = worst(device);
 
   const act = async (what: "start" | "stop" | "restart") => {
@@ -96,7 +96,7 @@ export function DevicePage({ data, id, now, rev, notify, reload }: { data: Overv
         {device.autorestart ? <Badge tone="ok">auto-restart on</Badge> : null}
         {device.auto_update ? <Badge>auto-update {device.auto_update}</Badge> : null}
         {device.public ? <Badge>on status page</Badge> : null}
-        {parent ? <span className="text-muted">depends on <a className="text-accent underline" href={`#/device/${parent.id}`}>{parent.name}</a></span> : null}
+        {parents.length ? <span className="text-muted">depends on {parents.map((p, i) => <span key={p.id}>{i ? ", " : ""}<a className="text-accent underline" href={`#/device/${p.id}`}>{p.name}</a></span>)}</span> : null}
       </div>
 
       {info ? (

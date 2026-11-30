@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { Check, Field, FormModal, Hint, Modal, Btn, numOr, type Notify } from "./settings/kit";
 import type { Device, Overview, Sensor } from "../types";
-import { isContainer } from "../derive";
+import { isContainer, parentsOf } from "../derive";
 
 type Types = NonNullable<Overview["types"]>;
 type Cfg = Record<string, string | number | boolean | null>;
@@ -113,14 +113,14 @@ export function DeviceForm({ device, devices, onClose, onSaved, notify }: { devi
   const [host, setHost] = useState(device?.host ?? "");
   const [url, setUrl] = useState(device?.url ?? "");
   const [tags, setTags] = useState(device?.tags ?? "");
-  const [parent, setParent] = useState(String(device?.parent_id ?? ""));
+  const [parents, setParents] = useState<string[]>(() => { const p = device ? parentsOf(device) : []; return p.length ? p.map(String) : [""]; });
   const [pub, setPub] = useState(!!device?.public);
   const [ar, setAr] = useState(!!device?.autorestart);
   const [ard, setArd] = useState(String(device?.ar_delay ?? 60));
   const [arm, setArm] = useState(String(device?.ar_max ?? 3));
   const [aut, setAut] = useState(device?.auto_update ?? "");
   const save = async () => {
-    const body: Record<string, unknown> = { name: name.trim(), host: host.trim(), url: url.trim(), tags: tags.trim(), parent_id: parent ? Number(parent) : null, public: pub };
+    const body: Record<string, unknown> = { name: name.trim(), host: host.trim(), url: url.trim(), tags: tags.trim(), parent_ids: parents.filter(Boolean).map(Number), public: pub };
     if (ctr) Object.assign(body, { autorestart: ar, ar_delay: numOr(ard, 60), ar_max: numOr(arm, 3), auto_update: aut.trim() });
     if (edit) await api(`/api/devices/${device!.id}`, "PUT", body);
     else { const r = await api<{ id: number }>("/api/devices", "POST", body); onSaved(r.id); notify("Device added", "ok"); return; }
@@ -134,10 +134,16 @@ export function DeviceForm({ device, devices, onClose, onSaved, notify }: { devi
         <Field label="Web address" value={url} onChange={setUrl} placeholder="https://" hint="Shown as a link next to the name." />
         <Field label="Tags (comma separated)" value={tags} onChange={setTags} />
       </div>
-      <label className="flex flex-col gap-1 text-sm"><span className="font-semibold">Depends on</span>
-        <select value={parent} onChange={(e: { target: { value: string } }) => setParent(e.target.value)} className="rounded-lg border border-line bg-page px-2 py-2">
-          <option value="">Nothing</option>{devices.filter((d) => d.id !== device?.id).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
-        <Hint>Alerts of this device are muted while the other one is down.</Hint></label>
+      <fieldset className="m-0 flex flex-col gap-2 border-0 p-0 text-sm"><legend className="mb-1 p-0 font-semibold">Depends on</legend>
+        {parents.map((p, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <select aria-label={`Depends on ${i + 1}`} value={p} onChange={(e: { target: { value: string } }) => setParents(parents.map((x, k) => (k === i ? e.target.value : x)))} className="min-w-0 flex-1 rounded-lg border border-line bg-page px-2 py-2">
+              <option value="">Nothing</option>{devices.filter((d) => d.id !== device?.id && (d.id === Number(p) || !parents.includes(String(d.id)))).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
+            {parents.length > 1 ? <Btn type="button" onClick={() => setParents(parents.filter((_, k) => k !== i))} label={`Remove dependency ${i + 1}`}>Remove</Btn> : null}
+          </div>
+        ))}
+        {parents.length < 8 && parents.every(Boolean) ? <div><Btn type="button" onClick={() => setParents([...parents, ""])}>Add another dependency</Btn></div> : null}
+        <Hint>Alerts of this device are muted while any of these is down.</Hint></fieldset>
       <Check label="Show on the public status page" checked={pub} onChange={setPub} />
       {ctr ? (
         <>

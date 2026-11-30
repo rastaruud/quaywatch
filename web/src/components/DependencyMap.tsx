@@ -47,7 +47,7 @@ export function MapPage({ data }: { data: Overview }) {
   const roots = L.nodes.filter((n) => n.depth === 0).map((n) => n.device);
   return (
     <div className="flex flex-col gap-4">
-      <p className="m-0 text-sm text-muted">Arrows point from a device to the devices that depend on it: if the left one is down, the ones on its right are affected, and their alerts are held back. Set <b>depends on</b> in a device’s settings.</p>
+      <p className="m-0 text-sm text-muted">Arrows point from a device to the devices that depend on it: if the left one is down, the ones on its right are affected, and their alerts are held back. A device can depend on several others; it is affected when any of them is down. Set <b>depends on</b> in a device’s settings.</p>
       {L.nodes.length === 0 ? (
         <div className="card p-4 text-sm">No dependencies are set yet. Open a device, choose <b>Edit</b> and pick what it depends on, for example the VPN container for a download client.</div>
       ) : (

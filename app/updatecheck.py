@@ -19,17 +19,18 @@ _state = {"latest": None, "checked": 0.0, "error": ""}
 
 
 def parse(v):
-    """'1.2.10' -> (1, 2, 10); None if it is not a plain version number."""
-    m = re.fullmatch(r"v?(\d+(?:\.\d+){1,3})", (v or "").strip())
-    return tuple(int(x) for x in m.group(1).split(".")) if m else None
+    """'1.2.10' -> (1, 2, 10, 0); '1.9.24b' -> (1, 9, 24, 0, 2). A trailing letter marks a re-issue of the same number (b = 2nd, c = 3rd) and sorts after it.
+    None if it is not a version number."""
+    m = re.fullmatch(r"v?(\d+(?:\.\d+){1,3})([a-z]?)", (v or "").strip())
+    if not m:
+        return None
+    nums = [int(x) for x in m.group(1).split(".")]
+    return tuple(nums + [0] * (4 - len(nums))) + ((ord(m.group(2)) - 96,) if m.group(2) else (0,))
 
 
 def is_newer(latest, current):
     a, b = parse(latest), parse(current)
-    if not a or not b:
-        return False
-    n = max(len(a), len(b))
-    return a + (0,) * (n - len(a)) > b + (0,) * (n - len(b))
+    return bool(a and b and a > b)
 
 
 def _fetch():

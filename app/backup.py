@@ -8,7 +8,7 @@ import time
 from fastapi import HTTPException, Request
 from fastapi.responses import Response
 
-from . import common, db, sensors
+from . import cfgyaml, common, db, deps, kuma, sensors
 from .common import audit, kv_get, kv_set
 
 FORMAT = "quaywatch-config"
@@ -33,11 +33,13 @@ def export_config():
     names = {d["id"]: d for d in db.q("SELECT id, name, source, ext_id FROM devices")}
     out_devs = []
     for d in devs:
-        parent = names.get(d["parent_id"]) if d["parent_id"] else None
+        plist = [names[i] for i in deps.parents(d) if i in names]
+        parent = plist[0] if plist else None
         item = {"name": d["name"], "host": d["host"], "source": d["source"], "ext_id": d["ext_id"] or "", "url": "" if d["url_auto"] else d["url"],
                 "tags": d["tags"], "autorestart": bool(d["autorestart"]), "ar_max": d["ar_max"], "ar_delay": d["ar_delay"],
                 "public": bool(d["public"]), "auto_update": d["auto_update"] or "",
                 "parent": {"name": parent["name"], "source": parent["source"], "ext_id": parent["ext_id"] or ""} if parent else None,
+                "parents": [{"name": p["name"], "source": p["source"], "ext_id": p["ext_id"] or ""} for p in plist],
                 "sensors": [_sensor_row(s) for s in db.q("SELECT * FROM sensors WHERE device_id=? ORDER BY id", (d["id"],))]}
         if d["source"] == "docker":                     # auto-created: only keep what a person has changed
             item["sensors"] = [s for s in item["sensors"] if not s["auto"] or s["warn"] is not None or s["crit"] is not None or not s["enabled"]]
@@ -85,6 +87,11 @@ def _find_device(spec):
     return db.one("SELECT * FROM devices WHERE source='manual' AND name=?", (spec.get("name", ""),))
 
 
+def _parents_of(did):
+    row = db.one("SELECT parent_id, parent_ids FROM devices WHERE id=?", (did,))
+    return deps.parents(row) if row else []
+
+
 def import_config(data, dry=False):
     if not isinstance(data, dict) or data.get("format") not in (FORMAT, *LEGACY_FORMATS):
         raise HTTPException(400, "this is not a Quaywatch configuration file")
@@ -124,8 +131,9 @@ def import_config(data, dry=False):
             if not dry:
                 did = db.x("INSERT INTO devices(name, host, source, created, url, url_auto, tags, autorestart, ar_max, ar_delay, public, auto_update) "
                            "VALUES (?,?, 'manual', ?, ?,?,?,?,?,?,?,?)", (fields[0], fields[1], time.time(), *fields[2:]))
-        if item.get("parent"):
-            pending_parents.append((did, item["parent"]))
+        want = item.get("parents") if isinstance(item.get("parents"), list) else ([item["parent"]] if item.get("parent") else [])
+        if want:
+            pending_parents.append((did, want[:deps.MAX_PARENTS]))
         for s in item.get("sensors") or []:
             if not isinstance(s, dict) or s.get("type") not in sensors.SENSOR_TYPES or not isinstance(s.get("config", {}), dict):
                 r["skipped"].append(f"{item['name']}: sensor {s.get('name') if isinstance(s, dict) else '?'} not valid"); continue
@@ -145,10 +153,15 @@ def import_config(data, dry=False):
                          (did, str(s.get("name", "sensor"))[:100], s["type"], json.dumps(s.get("config") or {}), iv, warn, crit,
                           int(bool(s.get("enabled", True))), sensors.SENSOR_TYPES[s["type"]][1]))
     if not dry:
-        for did, p in pending_parents:
-            par = _find_device(p)
-            if did and par and par["id"] != did:
-                db.x("UPDATE devices SET parent_id=? WHERE id=?", (par["id"], did))
+        for did, specs in pending_parents:
+            if not did:
+                continue
+            ids = []
+            for spec in specs:
+                par = _find_device(spec)
+                if par and par["id"] != did and par["id"] not in ids and not deps.reaches(par["id"], did, _parents_of):
+                    ids.append(par["id"])
+            db.x("UPDATE devices SET parent_id=?, parent_ids=? WHERE id=?", (ids[0] if ids else None, deps.dump(ids), did))
     for n in data.get("notifications") or []:
         if not isinstance(n, dict) or not n.get("name") or not n.get("type") or not isinstance(n.get("config", {}), dict):
             continue
@@ -232,7 +245,30 @@ def import_config(data, dry=False):
     return r
 
 
+def parse_upload(raw):
+    """Bytes of an uploaded file -> (configuration dict, extra skipped, extra notes, where it came from).
+    JSON or YAML; an Uptime Kuma backup is converted first."""
+    text = raw.decode("utf-8-sig", "replace")
+    try:
+        data = json.loads(text)
+    except ValueError:
+        try:
+            data = cfgyaml.load(text)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+    if kuma.is_backup(data):
+        cfg, skipped, notes = kuma.convert(data)
+        return cfg, skipped, notes, "kuma"
+    return data, [], [], "quaywatch"
+
+
 def register(app):
+    async def export_yaml():
+        data = export_config()
+        audit("configuration exported", "", f"{len(data['devices'])} devices, YAML")
+        return Response(cfgyaml.dump(data), media_type="text/yaml; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{common.name().lower()}-config.yaml"', "Cache-Control": "no-store"})
+
     async def export():
         data = export_config()
         audit("configuration exported", "", f"{len(data['devices'])} devices")
@@ -244,14 +280,13 @@ def register(app):
         raw = await request.body()
         if len(raw) > MAX_BYTES:
             raise HTTPException(413, "file too large")
-        try:
-            data = json.loads(raw)
-        except ValueError:
-            raise HTTPException(400, "this is not valid JSON")
+        data, skipped, notes, origin = parse_upload(raw)
         res = import_config(data, dry=bool(dry))
+        res["skipped"] = skipped + res["skipped"]
+        res["warnings"] = notes + res["warnings"]
         if not dry:
-            audit("configuration imported", "", f"{res['devices_added']} new devices, {res['sensors_added']} new sensors")
-        return {"dry": bool(dry), **res}
+            audit("configuration imported", "", f"{res['devices_added']} new devices, {res['sensors_added']} new sensors" + (" (from Uptime Kuma)" if origin == "kuma" else ""))
+        return {"dry": bool(dry), "origin": origin, **res}
 
     async def database():
         fd, path = tempfile.mkstemp(suffix=".db")
@@ -271,6 +306,7 @@ def register(app):
             "Content-Disposition": f'attachment; filename="{common.name().lower()}-{stamp}.db"', "Cache-Control": "no-store"})
 
     app.get("/api/config/export")(export)
+    app.get("/api/config/export.yaml")(export_yaml)
     app.post("/api/config/import")(import_)
     app.get("/api/backup/database")(database)
-    return {"export": export, "import": import_, "database": database}
+    return {"export": export, "export_yaml": export_yaml, "import": import_, "database": database}

@@ -7,9 +7,9 @@ from email.message import EmailMessage
 
 import httpx
 
-from . import db, mailer
+from . import db, mailer, webpush
 
-NOTIFY_TYPES = {"webhook", "discord", "telegram", "ntfy", "gotify", "pushover", "email"}
+NOTIFY_TYPES = {"webhook", "discord", "telegram", "ntfy", "gotify", "pushover", "email", "webpush"}
 NAME = "Quaywatch"      # set by main from NAME
 
 
@@ -85,6 +85,15 @@ async def send(n, ev):
             r.raise_for_status()
     elif n["type"] == "email":
         await asyncio.to_thread(_send_email, cfg, ev, text)
+    elif n["type"] == "webpush":
+        if not db.one("SELECT 1 FROM push_subs"):
+            raise ValueError("no phone or browser is subscribed yet (Settings > Notifications > Phone notifications)")
+        url = f"/#/sensor/{ev['sensor_id']}" if ev.get("sensor_id") else "/"
+        payload = webpush.message(_title(ev), ev.get("message") or text, url, f"qw-{ev.get('sensor_id') or 0}", ev["new"])
+        results = await webpush.broadcast(payload, urgency="high" if ev["new"] == "down" else "normal")
+        bad = [r for r in results if not r[2]]
+        if bad and len(bad) == len(results):
+            raise ValueError("; ".join(f"{r[1]}: {r[3]}" for r in bad)[:200])
 
 
 def _send_email(cfg, ev, text):

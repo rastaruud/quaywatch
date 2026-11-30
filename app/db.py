@@ -185,6 +185,18 @@ CREATE TABLE IF NOT EXISTS hooks (
     created REAL NOT NULL DEFAULT 0,
     last_used REAL
 );
+CREATE TABLE IF NOT EXISTS push_subs (                 -- browsers/phones that get alerts through Web Push
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    endpoint TEXT NOT NULL UNIQUE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    ua TEXT NOT NULL DEFAULT '',
+    who TEXT NOT NULL DEFAULT '',
+    created REAL NOT NULL,
+    last_ok REAL,
+    last_error TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS heartbeats (
     sensor_id INTEGER PRIMARY KEY REFERENCES sensors(id) ON DELETE CASCADE,
     last_ts REAL NOT NULL,
@@ -225,7 +237,8 @@ def _migrate():
     if "value2" not in _cols("readings"):
         _conn.execute("ALTER TABLE readings ADD COLUMN value2 REAL")
     for col, ddl in (("host_id", "INTEGER"), ("parent_id", "INTEGER"), ("public", "INTEGER NOT NULL DEFAULT 0"),
-                     ("auto_update", "TEXT NOT NULL DEFAULT ''")):
+                     ("auto_update", "TEXT NOT NULL DEFAULT ''"),
+                     ("parent_ids", "TEXT NOT NULL DEFAULT ''")):
         if col not in _cols("devices"):
             _conn.execute(f"ALTER TABLE devices ADD COLUMN {col} {ddl}")
     for col, ddl in (("ack_by", "TEXT NOT NULL DEFAULT ''"), ("ack_ts", "REAL"), ("ack_note", "TEXT NOT NULL DEFAULT ''"), ("snooze_until", "REAL")):
