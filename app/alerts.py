@@ -17,7 +17,7 @@ DEFAULT_SUBJECT = "[{name}] {device} / {sensor} is {STATE}"
 DEFAULT_BODY = """{device} / {sensor}
 Status: {old} -> {new}
 {message}
-
+{runbook_line}
 Since: {time}
 {url}"""
 _tasks = set()
@@ -55,6 +55,7 @@ def values_for(ev, device, sensor):
             "STATE": ev["new"].upper(), "message": ev.get("message") or "", "time": _fmt_ts(ev["ts"]),
             "url": f"{base}/#/sensor/{ev['sensor_id']}" if base and ev.get("sensor_id") else "",
             "value": "" if val is None else f"{val:g} {unit}".strip(), "type": (sensor or {}).get("type", ""),
+            "runbook": (sensor or {}).get("runbook") or "", "runbook_line": f"What to do: {sensor['runbook']}\n" if (sensor or {}).get("runbook") and ev["new"] != "up" else "",
             "stack": (device or {}).get("grp", ""), "tags": (device or {}).get("tags", ""), "duration": dur}
 
 

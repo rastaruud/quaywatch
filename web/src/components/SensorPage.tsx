@@ -92,6 +92,13 @@ export function SensorPage({ data, id, now, rev, notify, reload }: { data: Overv
         {snoozed ? <div className="sm:col-span-2 lg:col-span-4">💤 Snoozed until {when(s.snooze_until)}{s.ack_by ? ` by ${s.ack_by}` : ""}{!s.ack_ts && s.ack_note ? <> · <i>{s.ack_note}</i></> : null}. No notifications for this sensor until then.</div> : null}
       </dl>
 
+      {s.runbook ? (
+        <section className="card p-4 text-sm" aria-label="What to do">
+          <h3 className="m-0 mb-1 text-base font-bold">What to do</h3>
+          <p className="m-0 whitespace-pre-line">{s.runbook}</p>
+        </section>
+      ) : null}
+
       {up && AVAIL.includes(s.type) ? (
         <div className="card flex flex-wrap items-center gap-4 p-3 text-sm"><b>Availability</b>
           {([["24 h", up.d1], ["7 d", up.d7], ["30 d", up.d30]] as [string, number | null][]).map(([l, v]) => <span key={l}><span className="text-muted">{l} </span><b className={v == null ? "" : v < 95 ? "text-down-fg" : v < 99 ? "text-warn-fg" : "text-up-fg"}>{pct(v)}</b></span>)}

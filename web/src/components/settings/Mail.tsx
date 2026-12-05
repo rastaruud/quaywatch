@@ -8,7 +8,7 @@ interface UpdDigest { mode: string; day: number; hour: number; waiting: number }
 interface Rep { mode: string; to: string; fallback_to: string; csv: boolean; pdf: boolean; last: string; next_month: string; mail_ready: boolean; hour: number }
 interface Digest { mode: string; to: string; hour: number; base_url: string }
 interface Rule { id: number; name: string; enabled: boolean; scope: string; scope_value: string; states: string; recipients: string; delay_min: number; cooldown_min: number; escalate_min: number; escalate_to: string; subject: string; body: string }
-const PLACEHOLDERS = ["name", "device", "sensor", "old", "new", "STATE", "message", "time", "url", "value", "type", "stack", "tags", "duration"];
+const PLACEHOLDERS = ["name", "device", "sensor", "old", "new", "STATE", "message", "time", "url", "value", "type", "stack", "tags", "duration", "runbook"];
 const DEF_SUBJECT = "[{name}] {device} / {sensor} is {STATE}";
 const DEF_BODY = "{device} / {sensor}\nStatus: {old} -> {new}\n{message}\n\nSince: {time}\n{url}";
 const scopeText = (r: Rule) => ({ all: "everything", device: "device " + r.scope_value, tag: "tag " + r.scope_value, stack: "stack " + r.scope_value, type: "sensor type " + r.scope_value } as Record<string, string>)[r.scope] ?? r.scope;

@@ -25,7 +25,8 @@ MAX_BYTES = 2_000_000
 def _sensor_row(s):
     cfg = json.loads(s["config"] or "{}")
     return {"name": s["name"], "type": s["type"], "config": cfg, "interval": s["interval"], "warn": s["warn"], "crit": s["crit"],
-            "enabled": bool(s["enabled"]), "auto": bool(s["auto"]), "ext_key": s["ext_key"] or ""}
+            "enabled": bool(s["enabled"]), "auto": bool(s["auto"]), "ext_key": s["ext_key"] or "",
+            "runbook": s["runbook"] or "", "flap_limit": s["flap_limit"]}
 
 
 def export_config():
@@ -42,7 +43,7 @@ def export_config():
                 "parents": [{"name": p["name"], "source": p["source"], "ext_id": p["ext_id"] or ""} for p in plist],
                 "sensors": [_sensor_row(s) for s in db.q("SELECT * FROM sensors WHERE device_id=? ORDER BY id", (d["id"],))]}
         if d["source"] == "docker":                     # auto-created: only keep what a person has changed
-            item["sensors"] = [s for s in item["sensors"] if not s["auto"] or s["warn"] is not None or s["crit"] is not None or not s["enabled"]]
+            item["sensors"] = [s for s in item["sensors"] if not s["auto"] or s["warn"] is not None or s["crit"] is not None or not s["enabled"] or s["runbook"] or s["flap_limit"] is not None]
         out_devs.append(item)
     notifs = []
     for n in db.q("SELECT * FROM notifications ORDER BY id"):
@@ -139,6 +140,9 @@ def import_config(data, dry=False):
                 r["skipped"].append(f"{item['name']}: sensor {s.get('name') if isinstance(s, dict) else '?'} not valid"); continue
             iv = int(_num(s.get("interval"), 5, 86400, 60))
             warn, crit = _num(s.get("warn")), _num(s.get("crit"))
+            runbook = str(s.get("runbook") or "").replace("\r", "").strip()[:600]
+            fl = _num(s.get("flap_limit"), 0, 50, None)
+            fl = None if fl is None else int(fl)
             ex = None
             if did:
                 ex = db.one("SELECT * FROM sensors WHERE device_id=? AND ((ext_key!='' AND ext_key=?) OR name=?)", (did, s.get("ext_key") or "\0", str(s.get("name", ""))))
@@ -146,12 +150,14 @@ def import_config(data, dry=False):
                 r["sensors_updated"] += 1
                 if not dry:
                     db.x("UPDATE sensors SET interval=?, warn=?, crit=?, enabled=? WHERE id=?", (iv, warn, crit, int(bool(s.get("enabled", True))), ex["id"]))
+                    if "runbook" in s or "flap_limit" in s:             # files from older versions do not have these: keep what is stored
+                        db.x("UPDATE sensors SET runbook=?, flap_limit=? WHERE id=?", (runbook, fl, ex["id"]))
             elif not s.get("auto"):
                 r["sensors_added"] += 1
                 if not dry and did:
-                    db.x("INSERT INTO sensors(device_id, name, type, config, interval, warn, crit, enabled, unit) VALUES (?,?,?,?,?,?,?,?,?)",
+                    db.x("INSERT INTO sensors(device_id, name, type, config, interval, warn, crit, enabled, unit, runbook, flap_limit) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                          (did, str(s.get("name", "sensor"))[:100], s["type"], json.dumps(s.get("config") or {}), iv, warn, crit,
-                          int(bool(s.get("enabled", True))), sensors.SENSOR_TYPES[s["type"]][1]))
+                          int(bool(s.get("enabled", True))), sensors.SENSOR_TYPES[s["type"]][1], runbook, fl))
     if not dry:
         for did, specs in pending_parents:
             if not did:

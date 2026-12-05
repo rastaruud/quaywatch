@@ -17,6 +17,8 @@ export interface Sensor {
   ack_ts?: number | null;
   ack_note?: string | null;
   snooze_until?: number | null;
+  runbook?: string;                  // short "what to do" note, shown with alerts
+  flap_limit?: number | null;        // null = general setting, 0 = never "flapping"
   warn?: number | null;
   crit?: number | null;
   config?: Record<string, string | number | boolean | null>;

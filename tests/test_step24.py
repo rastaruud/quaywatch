@@ -280,3 +280,42 @@ def test_upload_parsing_and_import_roundtrip(tmp_path):
     from fastapi import HTTPException
     with pytest.raises(HTTPException):
         backup.parse_upload(b"a: &x [1]\nb: *x\n")
+
+
+# ------------------------------------------------------------ emergency reset tool (step 25) ----
+def test_resetpass(tmp_path, monkeypatch):
+    import sqlite3
+    from app import passhash, resetpass
+    path = str(tmp_path / "r.db")
+    db.init(path)
+    db.x("INSERT INTO users(username, role, source, created, pass_hash, totp_enabled, totp_secret, recovery, disabled) VALUES ('Anna','viewer','local',1,?,1,'S','[\"h\"]',1)", (passhash.make("old-password-1"),))
+    db.x("INSERT INTO users(username, role, source, created) VALUES ('envadmin','admin','env',1)")
+    db.x("INSERT INTO users(username, role, source, created, oidc_id) VALUES ('sso','viewer','oidc',1,'x|y')")
+    uid = db.one("SELECT id FROM users WHERE username='Anna'")["id"]
+    db.x("INSERT INTO passkeys(user_id, cred_id, public_key, created) VALUES (?, 'c1', 'k', 1)", (uid,))
+    db.x("INSERT INTO sessions(token_hash, created, expires) VALUES ('t', 1, 9999999999)")
+    conn = resetpass.connect(path)
+    rows = {r["username"]: r for r in resetpass.accounts(conn)}
+    assert rows["Anna"]["passkeys"] == 1 and rows["Anna"]["totp_enabled"] == 1 and rows["envadmin"]["source"] == "env"
+    for bad, word in (({"name": "nobody"}, "no account"), ({"name": "anna", "password": "short"}, "at least 10"),
+                      ({"name": "envadmin", "password": "long-enough-pass"}, "PASS"), ({"name": "sso", "password": "long-enough-pass"}, "single sign-on")):
+        with pytest.raises(ValueError, match=word):
+            resetpass.reset(conn, **bad)
+    assert conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 1            # failed attempts change nothing
+    done = resetpass.reset(conn, "anna", password="a-brand-new-pass", clear_mfa=True, admin=True)         # name matching ignores case
+    assert done["password"] and done["mfa"] and done["passkeys"] == 1 and done["admin"] and done["unlocked"]
+    r = conn.execute("SELECT * FROM users WHERE username='Anna'").fetchone()
+    assert passhash.verify("a-brand-new-pass", r["pass_hash"]) and not passhash.verify("old-password-1", r["pass_hash"])
+    assert (r["totp_enabled"], r["totp_secret"], r["recovery"], r["disabled"], r["role"]) == (0, "", "[]", 0, "admin")
+    assert conn.execute("SELECT COUNT(*) FROM passkeys").fetchone()[0] == 0 and conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0
+    a = conn.execute("SELECT * FROM audit ORDER BY id DESC").fetchone()
+    assert a["user"] == "console" and a["target"] == "Anna" and "password" in a["detail"]
+    # MFA only, on the account made from the stack settings
+    db.x("UPDATE users SET totp_enabled=1, totp_secret='S' WHERE username='envadmin'")
+    assert resetpass.reset(conn, "envadmin", clear_mfa=True)["mfa"] and conn.execute("SELECT totp_enabled FROM users WHERE username='envadmin'").fetchone()[0] == 0
+    monkeypatch.setattr("builtins.input", lambda q="": "y")
+    monkeypatch.setattr("getpass.getpass", lambda p="": "interactive-pass-1")
+    monkeypatch.setenv("DOCKMON_DB", path)
+    assert resetpass.main(["Anna"]) == 0
+    assert passhash.verify("interactive-pass-1", sqlite3.connect(path).execute("SELECT pass_hash FROM users WHERE username='Anna'").fetchone()[0])
+    assert resetpass.main([]) == 0 and resetpass.main(["nobody"]) == 1 and resetpass.main(["--bogus"]) == 2

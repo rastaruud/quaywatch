@@ -48,6 +48,8 @@ export function SensorForm({ sensor, deviceId, devices, types, onClose, onSaved,
   const [interval, setInterval] = useState(String(sensor?.interval ?? 60));
   const [warn, setWarn] = useState(sensor?.warn != null ? String(sensor.warn) : "");
   const [crit, setCrit] = useState(sensor?.crit != null ? String(sensor.crit) : "");
+  const [runbook, setRunbook] = useState(sensor?.runbook ?? "");
+  const [flap, setFlap] = useState(sensor?.flap_limit != null ? String(sensor.flap_limit) : "");
   const low = !!types[type]?.low;
   const pick = (t: string) => {
     setType(t); setCfg({});
@@ -66,10 +68,10 @@ export function SensorForm({ sensor, deviceId, devices, types, onClose, onSaved,
     const w = orNull(warn); const c = orNull(crit);
     const nm = name.trim() || types[type]?.label || type;
     if (edit) {
-      await api(`/api/sensors/${sensor!.id}`, "PUT", { name: nm, config, interval: numOr(interval, 60), warn: w, crit: c, clear_warn: w == null, clear_crit: c == null });
+      await api(`/api/sensors/${sensor!.id}`, "PUT", { name: nm, config, interval: numOr(interval, 60), warn: w, crit: c, clear_warn: w == null, clear_crit: c == null, runbook, flap_limit: flap === "" ? null : Number(flap), clear_flap: flap === "" });
       notify("Sensor saved", "ok"); onSaved(sensor!.id, type);
     } else {
-      const r = await api<{ id: number }>("/api/sensors", "POST", { device_id: Number(dev), name: nm, type, config, interval: numOr(interval, 60), warn: w, crit: c });
+      const r = await api<{ id: number }>("/api/sensors", "POST", { device_id: Number(dev), name: nm, type, config, interval: numOr(interval, 60), warn: w, crit: c, runbook, flap_limit: flap === "" ? null : Number(flap) });
       notify("Sensor added", "ok"); onSaved(r.id, type);
     }
   };
@@ -101,6 +103,14 @@ export function SensorForm({ sensor, deviceId, devices, types, onClose, onSaved,
         <Field label={low ? "Down at ≤ (red)" : "Down at ≥ (red)"} type="number" value={crit} onChange={setCrit} />
       </div>
       {UNIT[type] ? <Hint>Unit: {UNIT[type]}</Hint> : null}
+      <label className="flex flex-col gap-1 text-sm"><span className="font-semibold">What to do when this goes wrong (optional)</span>
+        <textarea value={runbook} maxLength={600} rows={3} onChange={(e: { target: { value: string } }) => setRunbook(e.target.value)} className="rounded-lg border border-line bg-page px-2 py-2" placeholder="Check the VPN first, then restart gluetun." />
+        <span className="text-xs text-muted">Shown on the alert, in notifications and on the sensor page. {runbook.length}/600</span></label>
+      <label className="flex flex-col gap-1 text-sm"><span className="font-semibold">Flapping detection</span>
+        <select value={flap} onChange={(e: { target: { value: string } }) => setFlap(e.target.value)} className="rounded-lg border border-line bg-page px-2 py-2">
+          <option value="">Use the general setting</option><option value="0">Never treat as flapping</option>
+          {[3, 4, 6, 10, 20].map((n) => <option key={n} value={n}>Flapping after {n} changes</option>)}</select>
+        <span className="text-xs text-muted">A flapping sensor sends one message instead of one per change. The time window is set in Settings › General.</span></label>
     </FormModal>
   );
 }

@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import alerts, auth, auth_routes, autorestart, backup, common, db, dockerops, dockerwatch, hosts, installers, live, logsearch, maint, notify, oidc, passhash, passkeys, sensors, statuspage, stats, triggers
-from . import certdisc, deps, noise, push_routes, releasenotes, report_routes, snooze, stackops, top, updatecheck
+from . import certdisc, deps, labelmaint, noise, push_routes, releasenotes, report_routes, snooze, stackops, top, updatecheck
 from .common import NAME, TAGLINE, ACCENT, LOGO_URL, BRANDING_DIR, VERSION, audit, ctx as _ctx, hash_token as _hash
 from .auth_routes import guard, login, login_mfa, logout, login_page, LoginIn, public_base, add_key, list_keys, del_key, KeyIn  # noqa: F401
 
@@ -86,7 +86,7 @@ async def apply_result(s, device, res: sensors.Result):
     if status != old:
         note = f" [maintenance: {mw['name']}]" if mw else (f" [suppressed: {par['name']} is down]" if par else "")
         ev = {"ts": now, "sensor_id": s["id"], "device_name": device["name"],
-              "sensor_name": s["name"], "old": old, "new": status, "message": msg}
+              "sensor_name": s["name"], "old": old, "new": status, "message": msg, "runbook": s.get("runbook") or ""}
         db.x("INSERT INTO events(ts, sensor_id, device_name, sensor_name, old, new, message) VALUES (?,?,?,?,?,?,?)",
              (now, s["id"], device["name"], s["name"], old, status, msg + note))
         db.x("UPDATE sensors SET ack_by='', ack_ts=NULL, ack_note='' WHERE id=?", (s["id"],))       # a new state needs a new acknowledgement
@@ -96,7 +96,7 @@ async def apply_result(s, device, res: sensors.Result):
             db.x("UPDATE events SET message=message||' [snoozed]' WHERE ts=? AND sensor_id=?", (now, s["id"]))
         # notify: problems always; recovery only when coming back from a problem; never during maintenance or while a parent device is down
         if not mw and not par and not snz and (status in ("warning", "down") or (status == "up" and old in ("warning", "down"))):
-            flap = noise.note_change(s["id"], s["name"], now)
+            flap = noise.note_change(s["id"], s["name"], now, s.get("flap_limit"))
             if flap == "quiet":
                 db.x("UPDATE events SET message=message||' [flapping: alert held back]' WHERE ts=? AND sensor_id=?", (now, s["id"]))
             else:
@@ -203,6 +203,7 @@ async def discover_host(host_id=None, host_name=""):
         url = sensors.traefik_url(c["labels"])
         if url:   # auto-link (e.g. https://traefik.home.jaekle.ch) unless the user set a URL by hand
             db.x("UPDATE devices SET url=? WHERE id=? AND url_auto=1", (url, did))
+        labelmaint.sync(did, (c["labels"] or {}).get(labelmaint.LABEL, ""))
         grp = (c["labels"] or {}).get("com.docker.compose.project", "")[:60]
         db.x("UPDATE devices SET grp=? WHERE id=? AND grp!=?", (grp, did, grp))
         for label, type_, warn, crit, interval in DOCKER_DEFAULTS:
@@ -356,6 +357,15 @@ class BulkIn(BaseModel):
     action: str
 
 
+RUNBOOK_MAX = 600
+
+
+def clean_runbook(text):
+    """A short 'what to do' note: lines are kept, control characters and blank runs are not."""
+    lines = [re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", l).rstrip() for l in str(text or "").replace("\r", "").split("\n")]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()[:RUNBOOK_MAX]
+
+
 class SensorIn(BaseModel):
     device_id: int
     name: str = Field(min_length=1, max_length=100)
@@ -364,6 +374,8 @@ class SensorIn(BaseModel):
     interval: int = Field(default=60, ge=5, le=86400)
     warn: Optional[float] = None
     crit: Optional[float] = None
+    runbook: str = Field(default="", max_length=RUNBOOK_MAX)
+    flap_limit: Optional[int] = Field(default=None, ge=0, le=50)     # None = the general setting, 0 = never "flapping"
 
 
 class SensorPatch(BaseModel):
@@ -374,6 +386,9 @@ class SensorPatch(BaseModel):
     crit: Optional[float] = None
     clear_warn: bool = False
     clear_crit: bool = False
+    runbook: Optional[str] = Field(default=None, max_length=RUNBOOK_MAX)
+    flap_limit: Optional[int] = Field(default=None, ge=0, le=50)
+    clear_flap: bool = False
 
 
 class NotifIn(BaseModel):
@@ -765,9 +780,9 @@ async def add_sensor(s: SensorIn):
     if s.type in sensors.SENSOR_TYPES and not sensors.SENSOR_TYPES[s.type][2]:
         raise HTTPException(400, f"'{s.type}' sensors are created automatically")
     validate_sensor(s.type, s.config, dev)
-    sid = db.x("INSERT INTO sensors(device_id, name, type, config, interval, warn, crit, unit) VALUES (?,?,?,?,?,?,?,?)",
+    sid = db.x("INSERT INTO sensors(device_id, name, type, config, interval, warn, crit, unit, runbook, flap_limit) VALUES (?,?,?,?,?,?,?,?,?,?)",
                (s.device_id, s.name.strip(), s.type, json.dumps(s.config), s.interval, s.warn, s.crit,
-                sensors.SENSOR_TYPES[s.type][1]))
+                sensors.SENSOR_TYPES[s.type][1], clean_runbook(s.runbook), s.flap_limit))
     audit("sensor added", f"{dev['name']} / {s.name.strip()}", s.type)
     return sensor_out(db.one("SELECT * FROM sensors WHERE id=?", (sid,)))
 
@@ -816,8 +831,10 @@ async def edit_sensor(sid: int, p: SensorPatch):
     validate_sensor(s["type"], cfg, dev)
     warn = None if p.clear_warn else (p.warn if p.warn is not None else s["warn"])
     crit = None if p.clear_crit else (p.crit if p.crit is not None else s["crit"])
-    db.x("UPDATE sensors SET name=?, config=?, interval=?, warn=?, crit=?, last_check=NULL WHERE id=?",
-         ((p.name or s["name"]).strip(), json.dumps(cfg), p.interval or s["interval"], warn, crit, sid))
+    runbook = s["runbook"] if p.runbook is None else clean_runbook(p.runbook)
+    flap = None if p.clear_flap else (p.flap_limit if p.flap_limit is not None else s["flap_limit"])
+    db.x("UPDATE sensors SET name=?, config=?, interval=?, warn=?, crit=?, runbook=?, flap_limit=?, last_check=NULL WHERE id=?",
+         ((p.name or s["name"]).strip(), json.dumps(cfg), p.interval or s["interval"], warn, crit, runbook, flap, sid))
     audit("sensor edited", f"{dev['name']} / {s['name']}")
     return sensor_out(db.one("SELECT * FROM sensors WHERE id=?", (sid,)))
 

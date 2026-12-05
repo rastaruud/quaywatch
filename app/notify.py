@@ -27,8 +27,10 @@ def format_text(ev):
     if ev.get("kind") == "info":
         return f"🔧 {ev['device_name']} / {ev['sensor_name']}: {ev.get('message') or ''}".strip()
     icon = {"down": "🔴", "warning": "🟡", "up": "🟢"}.get(ev["new"], "⚪")
-    return (f"{icon} {ev['device_name']} / {ev['sensor_name']}: "
-            f"{ev['old']} → {ev['new']}\n{ev.get('message') or ''}").strip()
+    text = f"{icon} {ev['device_name']} / {ev['sensor_name']}: {ev['old']} → {ev['new']}\n{ev.get('message') or ''}".strip()
+    if ev.get("runbook") and ev["new"] in ("down", "warning"):
+        text += f"\n\nWhat to do: {ev['runbook']}"
+    return text
 
 
 async def send(n, ev):
@@ -89,7 +91,7 @@ async def send(n, ev):
         if not db.one("SELECT 1 FROM push_subs"):
             raise ValueError("no phone or browser is subscribed yet (Settings > Notifications > Phone notifications)")
         url = f"/#/sensor/{ev['sensor_id']}" if ev.get("sensor_id") else "/"
-        payload = webpush.message(_title(ev), ev.get("message") or text, url, f"qw-{ev.get('sensor_id') or 0}", ev["new"])
+        payload = webpush.message(_title(ev), (ev.get("message") or text) + (f" – {ev['runbook']}" if ev.get("runbook") and ev["new"] != "up" else ""), url, f"qw-{ev.get('sensor_id') or 0}", ev["new"])
         results = await webpush.broadcast(payload, urgency="high" if ev["new"] == "down" else "normal")
         bad = [r for r in results if not r[2]]
         if bad and len(bad) == len(results):

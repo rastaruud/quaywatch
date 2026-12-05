@@ -2,6 +2,15 @@
 
 Newest first. The release notes on GitHub are taken from the section with the same version number.
 
+## 1.9.25
+- **Emergency reset:** `docker exec -it quaywatch python -m app.resetpass` lists the accounts; `... resetpass NAME` sets a new password (local accounts), removes the authenticator app, recovery codes and passkeys, and can make the account an administrator. It works on the database file, so nobody has to be signed in, signs everybody out afterwards and writes an entry into the audit log. The account made from `USER`/`PASS` keeps its password in the stack settings.
+- **What to do (runbook) per sensor:** a short note on every sensor (Edit sensor › "What to do when this goes wrong"). It is shown in the red banner and attention cards on the overview, on the sensor page, in every notification for a problem (not for recoveries) and as `{runbook}` in alert-rule mail templates; the default mail body includes it. Part of the YAML/JSON export.
+- **Maintenance from a container label:** `quaywatch.maintenance: "sun 03:00-04:00; mon,thu 22:30-23:15"` on a container creates weekly maintenance windows for it (days mon…sun, daily, weekdays, weekend; 24 h local time; windows may cross midnight). Changing or removing the label updates the windows within 30 seconds; an unreadable label keeps the old windows and prints the reason to the log. These windows are marked automatic in Settings › Maintenance.
+- **Flapping per sensor:** each sensor can use the general setting, never count as flapping, or flap after 3, 4, 6, 10 or 20 changes. Useful for a sensor that is noisy by nature next to sensors where every change matters.
+
+## 1.9.24b
+- **Phone overview:** the "Ctrl K" button is hidden on small screens (there is no keyboard shortcut on a phone), and "Customize" moved to its own line under the status buttons so it no longer sits between them.
+
 ## 1.9.24
 - **Several "depends on" per device:** a device can now depend on up to eight others (for example a download client on the VPN container *and* the NAS share). Its alerts are held back while any of them is down, the Map draws every link, whole-stack actions order containers by their longest dependency chain, and exports/imports keep all parents. Older exports with one parent still import.
 - **Settings as YAML:** Settings › Backup › "Export as YAML" writes the whole configuration in a readable, fixed order without export time or version numbers, so an unchanged system gives an identical file and `git diff` only shows real changes. Secrets stay masked (a masked value keeps the stored secret on apply). Choose the file again to apply it: devices and settings are added or updated, nothing is deleted, and you see a preview first. YAML files with aliases (`&`/`*`) are refused.

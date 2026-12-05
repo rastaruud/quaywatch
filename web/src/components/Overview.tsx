@@ -93,6 +93,7 @@ function Banner({ issue, now, canAct, notify, reload }: { issue: Issue; now: num
           {sentence(issue.sensor.message || "No details")}
           {deps.length > 0 ? ` ${deps.length === 1 ? "This device depends on it" : `${deps.length} devices depend on it`}: ${deps.slice(0, 4).join(", ")}${deps.length > 4 ? " …" : ""}.` : ""}
         </div>
+        {issue.sensor.runbook ? <div className="mt-1.5 whitespace-pre-line rounded-lg border border-down-line bg-page/60 px-3 py-2 text-sm text-ink"><b>What to do:</b> {issue.sensor.runbook}</div> : null}
       </div>
       <Actions issue={issue} canAct={canAct} notify={notify} reload={reload} />
     </section>
@@ -114,6 +115,7 @@ function IssueCard({ issue, now, rev, canAct, notify, reload }: { issue: Issue; 
       <div className="text-base font-bold">{issueTitle(issue)}</div>
       {sub ? <div className="text-[13px] text-muted">{sub}</div> : null}
       <div className="text-[13px] leading-snug">{issue.sensor.message || "No details."}</div>
+      {issue.sensor.runbook ? <div className="whitespace-pre-line rounded-lg border border-line bg-page px-3 py-2 text-[13px] leading-snug"><b>What to do:</b> {issue.sensor.runbook}</div> : null}
       <Spark sensorId={issue.sensor.id} rev={rev} kind={issue.kind} />
       <Actions issue={issue} canAct={canAct} notify={notify} reload={reload} />
     </article>
@@ -153,17 +155,19 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
         <Chip label="Up" n={c.up ?? 0} tone="border-up-line bg-up-bg text-up-fg" active={stateView === "up"} onClick={() => toggleState("up")} />
         <Chip label="Paused" n={c.paused ?? 0} tone="border-paused-line bg-paused-bg text-paused-fg" active={stateView === "paused"} onClick={() => toggleState("paused")} hideOnPhoneWhenZero />
         <Chip label="Updates" n={updates} tone="border-update-line bg-update-bg text-update-fg" active={stateView === "update"} onClick={() => toggleState("update")} />
-        <details className="relative ml-auto self-start">
-          <summary className="btn cursor-pointer list-none text-xs" aria-label="Choose what the overview shows">Customize</summary>
-          <fieldset className="absolute right-0 z-20 mt-1 flex w-60 flex-col gap-1 rounded-xl border border-line bg-panel p-3 text-sm shadow-lg">
-            <legend className="sr-only">Panels on the overview</legend>
-            <span className="mb-1 text-xs text-muted">Shown only for you.</span>
-            {([["maint", "Maintenance"], ["stacks", "Stacks and devices"], ["recent", "Recent changes"], ["top", "Busiest containers"]] as [Hideable, string][]).map(([k, l]) => (
-              <label key={k} className="flex min-h-[28px] items-center gap-2"><input type="checkbox" checked={!hidden.has(k)} onChange={(e: ChangeEvent<HTMLInputElement>) => setShown(k, e.target.checked)} />{l}</label>
-            ))}
-          </fieldset>
-        </details>
         {inMaint > 0 ? <Chip label="Maintenance" n={inMaint} tone="border-line bg-panel text-muted" onClick={() => document.getElementById("maintenance")?.scrollIntoView({ behavior: "smooth", block: "start" })} /> : null}
+      </div>
+      <div className="-mt-3 flex justify-end">
+          <details className="relative">
+            <summary className="btn cursor-pointer list-none text-xs" aria-label="Choose what the overview shows">Customize</summary>
+            <fieldset className="absolute right-0 z-20 mt-1 flex w-60 flex-col gap-1 rounded-xl border border-line bg-panel p-3 text-sm shadow-lg">
+              <legend className="sr-only">Panels on the overview</legend>
+              <span className="mb-1 text-xs text-muted">Shown only for you.</span>
+            {([["maint", "Maintenance"], ["stacks", "Stacks and devices"], ["recent", "Recent changes"], ["top", "Busiest containers"]] as [Hideable, string][]).map(([k, l]) => (
+                <label key={k} className="flex min-h-[28px] items-center gap-2"><input type="checkbox" checked={!hidden.has(k)} onChange={(e: ChangeEvent<HTMLInputElement>) => setShown(k, e.target.checked)} />{l}</label>
+            ))}
+            </fieldset>
+          </details>
       </div>
 
       {stateView ? (

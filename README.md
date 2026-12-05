@@ -166,6 +166,23 @@ The **Map** page draws the "depends on" links between devices. **Settings > Gene
 - **From Uptime Kuma:** in Uptime Kuma 1.x use *Settings › Backup › Export* and choose the file in the same box. HTTP, keyword, ping, port, DNS and push monitors become one device with one sensor each, groups become tags, and Telegram, Discord, ntfy (token), Gotify, Pushover and webhook notifications are copied. Not carried over: Docker monitors (Quaywatch finds containers itself), "upside down" and "invert keyword", JSON query, database and game monitors, SMTP settings, per-monitor notification choices (every channel gets every alert), accepted status code ranges other than one exact code. A push monitor needs its new heartbeat address. Uptime Kuma 2 removed the export file, so it cannot be imported.
 - **Phone notifications:** *Settings › Notifications › Phone notifications*. Open Quaywatch through its **https://** address on the phone (Traefik, Nginx Proxy Manager ...), press *Turn on for this device* and allow notifications. On an iPhone/iPad add the page to the home screen first (iOS 16.4 or newer) and open it from there. Alerts then arrive like any app notification, and tapping one opens the sensor. The message is encrypted for that device; only the browser's push service (Google, Apple, Mozilla or Microsoft) transports it. The VAPID key is made on first use and kept in the database; it is not part of a configuration export. If your phone stops receiving, press *Test*; a device the push service reports as gone is removed automatically. The contact address sent with the signature is the public address from Settings › E-mail if it starts with https://, else the mail sender address.
 
+## Runbooks, maintenance labels, flapping and a lost password
+- **What to do:** edit a sensor and fill in *What to do when this goes wrong* (600 characters). The text appears in the red banner and on the attention cards, on the sensor page and in notifications for problems; in mail templates use `{runbook}`.
+- **Maintenance from compose:** add a label to the container, for example
+  ```yaml
+  labels:
+    quaywatch.maintenance: "sun 03:00-04:00; mon,thu 22:30-23:15"
+  ```
+  Days: `mon tue wed thu fri sat sun` (comma separated), `daily`, `weekdays`, `weekend`. Times are 24 hour, local time of the server; `23:30-00:30` belongs to the day it starts on. At most 7 windows. If you delete such a window in the settings it is created again from the label; remove the label instead.
+- **Flapping per sensor:** *Edit sensor › Flapping detection*. The time window stays in Settings › General.
+- **Lost password, lost authenticator, broken passkey:** run these inside the container (no one has to be signed in):
+  ```
+  docker exec -it quaywatch python -m app.resetpass                 # list the accounts
+  docker exec -it quaywatch python -m app.resetpass anna            # asks what to do for anna
+  docker exec -it quaywatch python -m app.resetpass anna --password --mfa
+  ```
+  It signs everybody out and logs the reset in the audit log. For the account from `USER`/`PASS` in the stack settings, the password is changed there (`python -m app.passhash` makes a `PASS_HASH`); `--mfa` works for it as well.
+
 ## Updates and the status page
 - **Automatic updates:** per container, either a time (`03:30`, every day) or the word `window`: updated only inside the **update window** (Settings › General: days and hours, may run over midnight) and only when a newer image is waiting. After each update the new container must stay up (and healthy, if it has a health check); otherwise the old one is put back and you are told.
 - **Public status page** (`/status`): mark devices with "Show on the public status page". It can be open to everybody who reaches the address, or restricted to the **secret link** (`/status?key=...`) that Settings › Integrations › Status page shows; "New link" makes the old one stop working.

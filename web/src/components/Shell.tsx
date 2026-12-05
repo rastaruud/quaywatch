@@ -91,7 +91,7 @@ export function SearchBox({ devices }: { devices: Device[] }) {
           className="w-full min-w-0 bg-transparent md:w-[170px] text-ink outline-none placeholder:text-muted"
         />
         <button type="button" onClick={() => window.dispatchEvent(new Event("qw:palette"))} aria-label="Open the command palette (Ctrl K)" title="Command palette (Ctrl K)"
-          className="inline-flex min-h-[32px] shrink-0 items-center rounded-md border border-line px-2 text-[11px] font-semibold text-muted hover:text-ink">Ctrl K</button>
+          className="hidden min-h-[32px] shrink-0 items-center rounded-md md:inline-flex border border-line px-2 text-[11px] font-semibold text-muted hover:text-ink">Ctrl K</button>
       </label>
       {hits.length > 0 ? (
         <ul className="card absolute inset-x-0 z-20 mt-1 list-none md:inset-x-auto md:right-0 md:w-[300px] overflow-hidden p-1 shadow-lg">

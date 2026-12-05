@@ -46,10 +46,11 @@ _changes = collections.defaultdict(collections.deque)      # sensor id -> timest
 _flapping = {}                                             # sensor id -> {"since": ts, "last": ts, "name": str}
 
 
-def note_change(sid, name, now=None):
-    """Record a state change. Returns 'start' (just began flapping), 'quiet' (still flapping) or '' (normal)."""
+def note_change(sid, name, now=None, limit=None):
+    """Record a state change. Returns 'start' (just began flapping), 'quiet' (still flapping) or '' (normal).
+    `limit` is the sensor's own number of changes (0 = this sensor never counts as flapping); None = the general setting."""
     now = now or time.time()
-    n = flap_changes()
+    n = flap_changes() if limit is None else int(limit)
     if n <= 0:
         _flapping.pop(sid, None)
         return ""
