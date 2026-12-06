@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import alerts, auth, auth_routes, autorestart, backup, common, db, dockerops, dockerwatch, hosts, installers, live, logsearch, maint, notify, oidc, passhash, passkeys, sensors, statuspage, stats, triggers
-from . import certdisc, deps, labelmaint, noise, push_routes, releasenotes, report_routes, snooze, stackops, top, updatecheck
+from . import certdisc, cevents, deps, labelmaint, noise, push_routes, releasenotes, report_routes, snooze, stackops, top, updatecheck
 from .common import NAME, TAGLINE, ACCENT, LOGO_URL, BRANDING_DIR, VERSION, audit, ctx as _ctx, hash_token as _hash
 from .auth_routes import guard, login, login_mfa, logout, login_page, LoginIn, public_base, add_key, list_keys, del_key, KeyIn  # noqa: F401
 
@@ -526,8 +526,19 @@ def validate_sensor(type_, cfg, device):
                 assert lo <= v <= hi
             except Exception:
                 raise HTTPException(400, f"heartbeat: '{k}' must be between {lo} and {hi} minutes")
-    if type_ in ("docker_status", "docker_cpu", "docker_mem", "docker_net", "docker_image", "docker_log") and not cfg.get("container"):
+    if type_ in ("docker_status", "docker_cpu", "docker_mem", "docker_net", "docker_image", "docker_log", "docker_event") and not cfg.get("container"):
         raise HTTPException(400, "container name is required")
+    if type_ == "docker_event":
+        if cfg.get("kind") not in sensors.EVENT_KINDS:
+            raise HTTPException(400, "choose what to watch: oom, restarts or image")
+        for k, lo, hi in (("minutes", 1, 10080), ("limit", 1, 100)):
+            if cfg.get(k) not in (None, ""):
+                try:
+                    assert lo <= float(cfg[k]) <= hi
+                except Exception:
+                    raise HTTPException(400, f"'{k}' must be between {lo} and {hi}")
+    if type_ == "docker_volume" and not (cfg.get("volume") or "").strip():
+        raise HTTPException(400, "volume name is required")
 
 
 @app.get("/api/health")
@@ -896,6 +907,27 @@ async def history(sid: int, range: str = "1h"):
         "FROM readings WHERE sensor_id=? AND ts>=? GROUP BY t ORDER BY t",
         (bucket, bucket, sid, now - span))
     return {"range": range, "from": now - span, "to": now, "bucket": bucket, "points": rows}
+
+
+@app.get("/api/devices/{did}/timeline")
+async def device_timeline(did: int, limit: int = 100):
+    """Everything that happened to one device, newest first: sensor status changes and Docker's own events."""
+    d = db.one("SELECT * FROM devices WHERE id=?", (did,))
+    if not d:
+        raise HTTPException(404, "device not found")
+    limit = max(1, min(limit, 500))
+    out = []
+    for e in db.q("SELECT e.* FROM events e JOIN sensors s ON s.id=e.sensor_id WHERE s.device_id=? ORDER BY e.ts DESC LIMIT ?", (did, limit)):
+        out.append({"ts": e["ts"], "kind": "status", "title": f"{e['sensor_name']}: {e['old'] or '?'} → {e['new']}", "text": e["message"] or "", "tone": e["new"]})
+    if d["source"] == "docker" and d["ext_id"]:
+        words = {"oom": ("Killed: out of memory", "down"), "die": ("Stopped", "warning"), "start": ("Started", "up"), "restart": ("Restarted", "up"),
+                 "stop": ("Stop requested", "warning"), "destroy": ("Removed", "down"), "unhealthy": ("Health check failing", "down"),
+                 "healthy": ("Health check passing", "up"), "image_changed": ("Image changed", "warning")}
+        for e in cevents.timeline(d["ext_id"], limit):
+            title, tone = words.get(e["action"], (e["action"], "up"))
+            out.append({"ts": e["ts"], "kind": "docker", "title": title, "text": e["detail"], "tone": tone})
+    out.sort(key=lambda x: -x["ts"])
+    return out[:limit]
 
 
 @app.get("/api/events")

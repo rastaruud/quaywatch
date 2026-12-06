@@ -2,6 +2,19 @@
 
 Newest first. The release notes on GitHub are taken from the section with the same version number.
 
+## 1.9.26
+- **Timeline per device:** the device page has a Timeline listing everything that happened to it, newest first: sensor status changes together with what Docker itself reported for the container (started, stopped with exit code, killed for running out of memory, health check failing or passing, image changed). "Show more" loads up to 200 entries. API: `GET /api/devices/{id}/timeline`.
+- **Container event sensor** (add it by hand: type *Container event*): watches one container for
+  - *Killed for running out of memory (OOM)* – red as soon as Docker reports a kill within the look-back time (default 24 h),
+  - *Restart loop* – yellow at N starts, red at 2N within the look-back time (defaults: 10 min, N = 3),
+  - *Image changed* – yellow when the container runs a different image than at the previous check, for the look-back time (default 24 h). The first check only records the starting point.
+  The sensors react within seconds to Docker's event stream and also read `inspect` as a safety net, so a kill missed while the stream was down is still found.
+- **Volume size sensor** (type *Volume size*): size of a Docker volume in GB with the usual warning/down limits (`name@3` for a volume on Docker host 3). Sizes of all volumes of an engine are read in one call and cached for 10 minutes.
+- Docker events are kept for 30 days in the database (table `container_events`).
+
+## 1.9.25b
+- **Resizable overview panels:** drag the bar between "Stacks and devices" and "Recent changes" to change their widths (large screens), and drag the grip under any list panel (stacks, recent changes, busiest containers) to change its height; long lists then scroll inside. Keyboard: Tab to the bar, arrow keys resize (Shift = bigger steps), Escape or double click resets. Sizes are remembered per browser.
+
 ## 1.9.25
 - **Emergency reset:** `docker exec -it quaywatch python -m app.resetpass` lists the accounts; `... resetpass NAME` sets a new password (local accounts), removes the authenticator app, recovery codes and passkeys, and can make the account an administrator. It works on the database file, so nobody has to be signed in, signs everybody out afterwards and writes an entry into the audit log. The account made from `USER`/`PASS` keeps its password in the stack settings.
 - **What to do (runbook) per sensor:** a short note on every sensor (Edit sensor › "What to do when this goes wrong"). It is shown in the red banner and attention cards on the overview, on the sensor page, in every notification for a problem (not for recoveries) and as `{runbook}` in alert-rule mail templates; the default mail body includes it. Part of the YAML/JSON export.

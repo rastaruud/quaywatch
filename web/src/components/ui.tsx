@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useHistory } from "../hooks";
 import type { Kind } from "../derive";
 
@@ -52,12 +52,48 @@ export const KIND: Record<Kind, { label: string; chip: string; text: string; str
   update: { label: "Update", chip: "bg-update-bg text-update-fg", text: "text-update-fg", stroke: "stroke-update-solid", bar: "bg-update-solid" },
 };
 
-export function Panel({ title, sub, children, id }: { title: string; sub?: string; children: ReactNode; id?: string }) {
+function readSize(key: string): number | null {
+  try { const v = Number(localStorage.getItem(key)); return Number.isFinite(v) && v >= 80 ? v : null; } catch { return null; }
+}
+function writeSize(key: string, v: number | null) {
+  try { if (v == null) localStorage.removeItem(key); else localStorage.setItem(key, String(Math.round(v))); } catch { /* storage not available */ }
+}
+
+/** A drag handle (mouse, touch and arrow keys) that sets the height of the content above it. Double click or Escape resets. */
+function HeightGrip({ target, sizeKey, label }: { target: { current: HTMLDivElement | null }; sizeKey: string; label: string }) {
+  const [h, setH] = useState<number | null>(() => readSize(sizeKey));
+  const apply = (v: number | null) => { const n = v == null ? null : Math.max(80, Math.min(1600, v)); setH(n); writeSize(sizeKey, n); if (target.current) target.current.style.maxHeight = n == null ? "" : `${n}px`; };
+  useEffect(() => { if (target.current && h != null) target.current.style.maxHeight = `${h}px`; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const cur = () => h ?? target.current?.scrollHeight ?? 300;
+  const onDown = (e: { preventDefault(): void; clientY: number }) => {
+    e.preventDefault();
+    const startY = e.clientY, start = target.current?.getBoundingClientRect().height ?? cur();
+    const move = (ev: PointerEvent) => apply(start + ev.clientY - startY);
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  };
+  const onKey = (e: { key: string; shiftKey: boolean; preventDefault(): void }) => {
+    const step = e.shiftKey ? 100 : 30;
+    if (e.key === "ArrowDown") { e.preventDefault(); apply(cur() + step); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); apply(cur() - step); }
+    else if (e.key === "Escape" || e.key === "Home") { e.preventDefault(); apply(null); }
+  };
+  return (
+    <div role="separator" aria-orientation="horizontal" tabIndex={0} aria-label={`Resize ${label} (arrow keys, Escape resets)`} title="Drag to resize, double click to reset"
+      onPointerDown={onDown} onKeyDown={onKey} onDoubleClick={() => apply(null)}
+      className="group mt-1 flex h-4 cursor-row-resize touch-none items-center justify-center rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+      <span aria-hidden="true" className="h-1 w-10 rounded bg-line group-hover:bg-muted" />
+    </div>
+  );
+}
+
+export function Panel({ title, sub, children, id, sizeKey }: { title: string; sub?: string; children: ReactNode; id?: string; sizeKey?: string }) {
+  const body = useRef<HTMLDivElement>(null);
   return (
     <section aria-labelledby={id} className="card min-w-0 p-5">
       <h2 id={id} className="m-0 text-[15px] font-bold">{title}</h2>
       {sub ? <div className="mb-3 mt-0.5 text-[13px] text-muted">{sub}</div> : <div className="mb-2" />}
-      {children}
+      {sizeKey ? <><div ref={body} className="overflow-y-auto">{children}</div><HeightGrip target={body} sizeKey={`qw.size.${sizeKey}`} label={title} /></> : children}
     </section>
   );
 }

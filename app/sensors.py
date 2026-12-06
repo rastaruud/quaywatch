@@ -13,7 +13,7 @@ from typing import Optional
 
 import httpx
 
-from . import db, dnsq, expiry, logsearch, netq
+from . import cevents, db, dnsq, expiry, logsearch, netq
 
 SENSOR_TYPES = {
     # key: (label, unit, can be added by hand)
@@ -33,6 +33,8 @@ SENSOR_TYPES = {
     "dns": ("DNS lookup", "ms", True),
     "inet_quality": ("Internet quality", "ms", True),
     "docker_log": ("Log pattern", "matches", True),
+    "docker_event": ("Container event (OOM, restarts, image change)", "events", True),
+    "docker_volume": ("Volume size", "GB", True),
     "agent_status": ("Agent Status", "", False),
     "agent_cpu": ("Agent CPU", "%", False),
     "agent_mem": ("Agent Memory", "%", False),
@@ -373,6 +375,127 @@ async def check_docker_image(sensor, cfg, state):
     if kind == "pinned":
         return Result("unknown", None, "image is pinned by digest, nothing to compare")
     return Result("unknown", None, "image no longer present on this host")
+
+
+# ---------------------------------------------------- container events ----
+EVENT_KINDS = {"oom": "killed for running out of memory", "restarts": "restart loop", "image": "image changed"}
+EVENT_DEFAULT_MIN = {"oom": 1440, "restarts": 10, "image": 1440}
+
+
+def _ago(sec):
+    return "just now" if sec < 60 else f"{_fmt_dur(sec)} ago"
+
+
+def event_window(cfg, kind):
+    try:
+        v = float(cfg.get("minutes") or EVENT_DEFAULT_MIN[kind])
+    except (TypeError, ValueError):
+        v = EVENT_DEFAULT_MIN[kind]
+    return max(1.0, min(v, 10080.0))
+
+
+def _inspect_facts(ref):
+    """Facts only `inspect` knows: was the last run OOM-killed, which image id is running."""
+    c = get_container(ref)
+    st = c.attrs.get("State") or {}
+    return {"oom": bool(st.get("OOMKilled")), "finished": st.get("FinishedAt", ""), "image_id": c.attrs.get("Image", ""),
+            "image_ref": (c.attrs.get("Config") or {}).get("Image", "")}
+
+
+async def check_docker_event(sensor, cfg, state):
+    import docker
+    ref = cfg.get("container", "")
+    kind = cfg.get("kind") if cfg.get("kind") in EVENT_KINDS else "oom"
+    host, name = cevents.split(ref)
+    window = event_window(cfg, kind) * 60
+    now = time.time()
+    try:
+        facts = await asyncio.to_thread(_inspect_facts, ref)
+    except docker.errors.NotFound:
+        return Result("unknown", None, "Container not found")
+    except Exception as e:
+        return Result("down", None, f"Docker unreachable: {e}", error=True)
+    label = EVENT_KINDS[kind]
+    span = _fmt_dur(window)
+    if kind == "oom":
+        if facts["oom"] and facts["finished"] and not facts["finished"].startswith("0001"):   # missed by the event stream
+            cevents.record_once(host, name, "oom", f"last run ended at {facts['finished'][:19]}Z")
+        hits = cevents.since(host, name, window, ["oom"], now)
+        if hits:
+            return Result("down", float(len(hits)), f"killed for running out of memory {len(hits)}× in the last {span} (last {_ago(now - hits[0]['ts'])}): raise the memory limit or find the leak")
+        return Result("up", 0.0, f"no memory kills in the last {span}")
+    if kind == "restarts":
+        try:
+            limit = max(1, min(int(float(cfg.get("limit") or 3)), 100))
+        except (TypeError, ValueError):
+            limit = 3
+        hits = cevents.since(host, name, window, ["start"], now)
+        n = len(hits)
+        if n >= 2 * limit:
+            return Result("down", float(n), f"restart loop: started {n}× in the last {span}")
+        if n >= limit:
+            return Result("warning", float(n), f"restarting often: started {n}× in the last {span} (limit {limit})")
+        return Result("up", float(n), f"{n} start(s) in the last {span} (limit {limit})")
+    # image
+    cur = facts["image_id"]
+    prev = cevents.last(host, name, "image")
+    if not prev:
+        cevents.record(host, name, "image", cur, now)
+    elif prev["detail"] != cur:
+        cevents.record(host, name, "image_changed", f"{prev['detail'][7:19]} → {cur[7:19]} ({facts['image_ref']})", now)
+        cevents.record(host, name, "image", cur, now)
+    hits = cevents.since(host, name, window, ["image_changed"], now)
+    if hits:
+        return Result("warning", float(len(hits)), f"image changed {_ago(now - hits[0]['ts'])}: {hits[0]['detail']}")
+    return Result("up", 0.0, f"same image for the last {span} ({facts['image_ref'] or 'unknown'})")
+
+
+# ----------------------------------------------------------- volume size ----
+_vol_cache = {}      # host id -> (time, {volume name: bytes})
+VOL_TTL = 600
+
+
+def _volume_sizes(host_id):
+    """Sizes of all volumes of one engine. One call serves every volume sensor of that host for 10 minutes."""
+    hit = _vol_cache.get(host_id or 0)
+    if hit and time.time() - hit[0] < VOL_TTL:
+        return hit[1]
+    client = docker_action_client(host_id or None, 120)
+    try:
+        try:
+            data = client.api._result(client.api._get(client.api._url("/system/df"), params={"type": "volume"}), True)   # engine 25+: volumes only, fast
+        except Exception:
+            data = client.df()
+    finally:
+        try:
+            client.close()
+        except Exception:
+            pass
+    out = {}
+    for v in (data.get("Volumes") or []):
+        size = ((v.get("UsageData") or {}).get("Size"))
+        out[v.get("Name", "")] = size if isinstance(size, (int, float)) else -1
+    _vol_cache[host_id or 0] = (time.time(), out)
+    return out
+
+
+async def check_docker_volume(sensor, cfg, state):
+    ref = (cfg.get("volume") or "").strip()
+    host, name = cevents.split(ref)
+    if not name:
+        return Result("down", None, "no volume name", error=True)
+    try:
+        sizes = await asyncio.to_thread(_volume_sizes, host)
+    except Exception as e:
+        return Result("unknown", None, f"could not read volume sizes: {str(e)[:150]}")
+    if name not in sizes:
+        return Result("unknown", None, f"volume '{name}' not found on this host")
+    b = sizes[name]
+    if b < 0:
+        return Result("unknown", None, "the engine did not report a size for this volume")
+    gb = b / 1e9
+    txt = f"{gb:.2f} GB" if gb >= 1 else f"{b / 1e6:.0f} MB"
+    return Result("up", round(gb, 3), f"{txt} used")
 
 
 # ------------------------------------------------------------- heartbeat ----
@@ -865,6 +988,8 @@ CHECKS = {
     "dns": check_dns,
     "inet_quality": check_inet_quality,
     "docker_log": check_docker_log,
+    "docker_event": check_docker_event,
+    "docker_volume": check_docker_volume,
     "agent_raid": check_agent_raid,
     "agent_temp": check_agent_temp,
     "agent_smart": check_agent_smart,
@@ -897,7 +1022,7 @@ async def run_check(sensor, device, state):
             if _docker_sem is None:
                 _docker_sem = asyncio.Semaphore(6)
             async with _docker_sem:
-                return await asyncio.wait_for(fn(sensor, cfg, state), timeout=30)
+                return await asyncio.wait_for(fn(sensor, cfg, state), timeout=90 if sensor["type"] == "docker_volume" else 30)
         return await asyncio.wait_for(fn(sensor, cfg, state), timeout=30)
     except asyncio.TimeoutError:
         return Result("down", None, "check timed out", error=True)

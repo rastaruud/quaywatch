@@ -17,7 +17,7 @@ export function TopList({ rev }: { rev: number }) {
   }, [metric, metric === "age" ? 0 : Math.floor(rev / 3)]);
   const age = metric === "age";
   return (
-    <Panel id="top-h" title="Busiest containers" sub={age ? "by image age" : "now and 7-day average"}>
+    <Panel id="top-h" sizeKey="top" title="Busiest containers" sub={age ? "by image age" : "now and 7-day average"}>
       <div role="group" aria-label="What to rank by" className="mb-2 flex flex-wrap gap-1.5">
         {TABS.map(([k, l]) => (
           <button key={k} type="button" aria-pressed={metric === k} onClick={() => { setRows(null); setMetric(k); }}

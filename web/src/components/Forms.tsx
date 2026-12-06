@@ -6,7 +6,7 @@ import { isContainer, parentsOf } from "../derive";
 
 type Types = NonNullable<Overview["types"]>;
 type Cfg = Record<string, string | number | boolean | null>;
-type FieldSpec = [key: string, label: string, kind: "text" | "number" | "checkbox"];
+type FieldSpec = [key: string, label: string, kind: "text" | "number" | "checkbox" | "select", options?: [string, string][]];
 
 export const SFIELDS: Record<string, FieldSpec[]> = {
   ping: [["host", "Host (blank = device host)", "text"]],
@@ -21,13 +21,15 @@ export const SFIELDS: Record<string, FieldSpec[]> = {
   dns: [["name", "Name to look up, e.g. example.com", "text"], ["server", "DNS server IP, e.g. your Pi-hole (blank = the system resolver)", "text"], ["rtype", "Record type: A, AAAA or CNAME (blank = A)", "text"], ["expect", "Answer must contain one of these (optional, comma separated)", "text"]],
   inet_quality: [["host", "Test target (blank = 1.1.1.1)", "text"], ["port", "Port (blank = 443)", "number"], ["count", "Probes per check, 3–20 (blank = 10)", "number"], ["loss_warn", "Yellow at this packet loss in % (blank = 10)", "number"], ["loss_down", "Red at this packet loss in % (blank = 50)", "number"]],
   docker_log: [["container", "Container name", "text"], ["pattern", "Text or pattern to look for in the log", "text"], ["regex", "The pattern is a regular expression", "checkbox"], ["level", "Only lines of this level: warning, error (blank = all)", "text"], ["minutes", "Look back … minutes (blank = 10)", "number"]],
+  docker_event: [["container", "Container name", "text"], ["kind", "What to watch", "select", [["oom", "Killed for running out of memory (OOM)"], ["restarts", "Restart loop (too many starts)"], ["image", "Image changed (the container now runs a different image)"]]], ["minutes", "Look back … minutes (blank = 1440 for OOM and image changes, 10 for restarts)", "number"], ["limit", "Restart loop: yellow at this many starts, red at twice as many (blank = 3)", "number"]],
+  docker_volume: [["volume", "Volume name (name@3 for Docker host 3)", "text"]],
   heartbeat: [["every", "The job should check in every … minutes (blank = 60)", "number"], ["grace", "Grace before it turns red … minutes (blank = 5)", "number"]],
 };
-const DEFAULTS: Record<string, { interval: number; warn?: number; crit?: number }> = { ssl_cert: { interval: 21600, warn: 21, crit: 7 }, docker_image: { interval: 43200 }, heartbeat: { interval: 60 }, domain_expiry: { interval: 86400, warn: 30, crit: 7 }, disk_forecast: { interval: 3600, warn: 14, crit: 3 }, dns: { interval: 120, warn: 200, crit: 1000 }, inet_quality: { interval: 300, warn: 100, crit: 300 }, docker_log: { interval: 60, warn: 1, crit: 20 } };
+const DEFAULTS: Record<string, { interval: number; warn?: number; crit?: number }> = { ssl_cert: { interval: 21600, warn: 21, crit: 7 }, docker_image: { interval: 43200 }, heartbeat: { interval: 60 }, domain_expiry: { interval: 86400, warn: 30, crit: 7 }, disk_forecast: { interval: 3600, warn: 14, crit: 3 }, dns: { interval: 120, warn: 200, crit: 1000 }, inet_quality: { interval: 300, warn: 100, crit: 300 }, docker_log: { interval: 60, warn: 1, crit: 20 }, docker_event: { interval: 120 }, docker_volume: { interval: 3600 } };
 
 /** Ready-made settings for backup jobs: how often the job runs, and how late a check-in may be. */
 const BACKUP_PRESETS: [string, string, number, number][] = [["Daily backup", "Backup", 1440, 180], ["Weekly backup", "Weekly backup", 10080, 720], ["Hourly job", "Hourly job", 60, 15]];
-const UNIT: Record<string, string> = { ping: "ms", http: "ms", port: "ms", docker_cpu: "% CPU", docker_mem: "% memory", docker_net: "kB/s", ssl_cert: "days left – turns yellow / red when the value is AT OR BELOW the limit", docker_image: "not used", heartbeat: "not used – the state follows the check-ins", domain_expiry: "days left – turns yellow / red when the value is AT OR BELOW the limit", disk_forecast: "days until the disk is full – yellow / red when AT OR BELOW the limit", dns: "ms for the answer", inet_quality: "ms average round trip (packet loss has its own limits above)", docker_log: "matching lines in the look-back time – yellow / red at or above the limit" };
+const UNIT: Record<string, string> = { ping: "ms", http: "ms", port: "ms", docker_cpu: "% CPU", docker_mem: "% memory", docker_net: "kB/s", ssl_cert: "days left – turns yellow / red when the value is AT OR BELOW the limit", docker_image: "not used", heartbeat: "not used – the state follows the check-ins", domain_expiry: "days left – turns yellow / red when the value is AT OR BELOW the limit", disk_forecast: "days until the disk is full – yellow / red when AT OR BELOW the limit", dns: "ms for the answer", inet_quality: "ms average round trip (packet loss has its own limits above)", docker_log: "matching lines in the look-back time – yellow / red at or above the limit", docker_event: "not used – the state follows the events", docker_volume: "GB used – yellow / red at or above the limit (sizes are refreshed every 10 minutes)" };
 
 /** Checkboxes that start unticked (all others start ticked). */
 const OFF_BY_DEFAULT = new Set(["regex"]);
@@ -58,9 +60,10 @@ export function SensorForm({ sensor, deviceId, devices, types, onClose, onSaved,
   };
   const save = async () => {
     const config: Cfg = { ...(edit ? sensor!.config : {}) };
-    for (const [k, , t] of SFIELDS[type] ?? []) {
+    for (const [k, , t, opts] of SFIELDS[type] ?? []) {
       const val = cfg[k];
-      if (t === "checkbox") config[k] = checked(k, val);
+      if (t === "select") config[k] = String(val || opts?.[0]?.[0] || "");
+      else if (t === "checkbox") config[k] = checked(k, val);
       else if (t === "number") { if (val != null && String(val) !== "") config[k] = Number(val); else delete config[k]; }
       else if (val) config[k] = String(val); else delete config[k];
     }
@@ -94,8 +97,13 @@ export function SensorForm({ sensor, deviceId, devices, types, onClose, onSaved,
           </select>
           <span className="text-xs text-muted">After saving, open the sensor and click “Show examples” for restic, borg and rsync commands that report success and failure.</span></label>
       ) : null}
-      {(SFIELDS[type] ?? []).map(([k, label, t]) => t === "checkbox"
+      {(SFIELDS[type] ?? []).map(([k, label, t, opts]) => t === "checkbox"
         ? <Check key={k} label={label} checked={checked(k, cfg[k])} onChange={(v) => setCfg({ ...cfg, [k]: v })} />
+        : t === "select"
+        ? <label key={k} className="flex flex-col gap-1 text-sm"><span className="font-semibold">{label}</span>
+            <select value={String(cfg[k] || opts?.[0]?.[0] || "")} onChange={(e: { target: { value: string } }) => setCfg({ ...cfg, [k]: e.target.value })} className="rounded-lg border border-line bg-page px-2 py-2">
+              {(opts ?? []).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select></label>
         : <Field key={k} label={label} type={t} value={String(cfg[k] ?? "")} onChange={(v) => setCfg({ ...cfg, [k]: v })} />)}
       <Field label="Interval (seconds)" type="number" min={5} value={interval} onChange={setInterval} />
       <div className="grid gap-3 sm:grid-cols-2">

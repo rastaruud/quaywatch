@@ -116,12 +116,45 @@ export function DevicePage({ data, id, now, rev, notify, reload }: { data: Overv
         {!device.sensors.length ? <p className="text-sm text-muted">No sensors yet.{admin ? " Add one with “＋ Sensor”." : ""}</p> : null}
       </section>
 
+      <Timeline id={device.id} rev={rev} now={now} />
+
       {dlg === "edit" ? <DeviceForm device={device} devices={data.devices} notify={notify} onClose={() => setDlg(null)} onSaved={() => { setDlg(null); reload(); }} /> : null}
       {dlg === "update" ? <UpdateConfirm name={device.name} ext={ref!} onClose={() => setDlg(null)} onConfirm={() => void update()} /> : null}
       {dlg === "sensor" ? <SensorForm deviceId={device.id} devices={data.devices} types={data.types ?? {}} notify={notify} onClose={() => setDlg(null)} onSaved={(sid) => { setDlg(null); reload(); window.location.hash = `#/sensor/${sid}`; }} /> : null}
       {dlg === "mute" ? <MuteDialog device={device} notify={notify} onClose={() => setDlg(null)} onDone={() => { setDlg(null); reload(); }} /> : null}
       {dlg === "exec" && ref ? <ExecDialog name={ref} onClose={() => setDlg(null)} /> : null}
     </div>
+  );
+}
+
+interface TimelineRow { ts: number; kind: "status" | "docker"; title: string; text: string; tone: "up" | "warning" | "down" }
+
+/** Everything that happened to this device in one list: sensor changes and (for containers) what Docker reported. */
+function Timeline({ id, rev, now }: { id: number; rev: number; now: number }) {
+  const [rows, setRows] = useState<TimelineRow[] | null>(null);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api<TimelineRow[]>(`/api/devices/${id}/timeline?limit=${all ? 200 : 25}`).then((r) => { if (live) setRows(r); }).catch(() => { if (live) setRows([]); });
+    return () => { live = false; };
+  }, [id, rev, all]);
+  const dot: Record<string, string> = { up: "bg-up-solid", warning: "bg-warn-solid", down: "bg-down-solid" };
+  return (
+    <section aria-labelledby="tl-h" className="card min-w-0 p-5">
+      <h2 id="tl-h" className="m-0 mb-2 text-[15px] font-bold">Timeline</h2>
+      {rows === null ? <p className="m-0 text-sm text-muted">Loading…</p> : rows.length === 0 ? <p className="m-0 text-sm text-muted">Nothing has happened yet.</p> : (
+        <ol className="m-0 list-none p-0">
+          {rows.map((r, i) => (
+            <li key={`${r.ts}-${i}`} className="flex gap-3 border-t border-line py-2 text-[13px] leading-snug first:border-t-0">
+              <span aria-hidden="true" className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dot[r.tone] ?? "bg-muted"}`} />
+              <time dateTime={new Date(r.ts * 1000).toISOString()} title={new Date(r.ts * 1000).toLocaleString()} className="w-14 shrink-0 text-muted">{ago(r.ts, now)}</time>
+              <span className="min-w-0 flex-1"><b>{r.title}</b>{r.kind === "docker" ? <span className="ml-1.5 rounded border border-line px-1 text-[11px] text-muted">Docker</span> : null}{r.text ? <span className="block break-words text-muted">{r.text}</span> : null}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {rows && !all && rows.length >= 25 ? <button type="button" className="btn mt-2 text-xs" onClick={() => setAll(true)}>Show more</button> : null}
+    </section>
   );
 }
 

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ChangeEvent } from "react";
+import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { api } from "../api";
 import { buildGroups, isContainer, issueTitle, type Issue } from "../derive";
 import { useEvents, useMyPrefs, useUpdate } from "../hooks";
@@ -122,6 +122,38 @@ function IssueCard({ issue, now, rev, canAct, notify, reload }: { issue: Issue; 
   );
 }
 
+
+const SPLIT_KEY = "qw.size.split";
+function useSplit() {
+  const box = useRef<HTMLDivElement>(null);
+  const [pct, setPct] = useState<number>(() => { try { const v = Number(localStorage.getItem(SPLIT_KEY)); return v >= 25 && v <= 80 ? v : 60; } catch { return 60; } });
+  const set = (v: number | null) => { const n = v == null ? 60 : Math.max(25, Math.min(80, Math.round(v))); setPct(n); try { if (v == null) localStorage.removeItem(SPLIT_KEY); else localStorage.setItem(SPLIT_KEY, String(n)); } catch { /* storage not available */ } };
+  return { box, pct, set };
+}
+
+/** Vertical drag bar between "Stacks and devices" and "Recent changes" (large screens only). */
+function Splitter({ split }: { split: ReturnType<typeof useSplit> }) {
+  const onDown = (e: { preventDefault(): void; clientX: number }) => {
+    e.preventDefault();
+    const move = (ev: PointerEvent) => { const r = split.box.current?.getBoundingClientRect(); if (r && r.width > 0) split.set(((ev.clientX - r.left - 9) / (r.width - 18)) * 100); };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  };
+  const onKey = (e: { key: string; shiftKey: boolean; preventDefault(): void }) => {
+    const step = e.shiftKey ? 10 : 3;
+    if (e.key === "ArrowLeft") { e.preventDefault(); split.set(split.pct - step); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); split.set(split.pct + step); }
+    else if (e.key === "Escape" || e.key === "Home") { e.preventDefault(); split.set(null); }
+  };
+  return (
+    <div role="separator" aria-orientation="vertical" tabIndex={0} aria-valuemin={25} aria-valuemax={80} aria-valuenow={split.pct} aria-label="Resize the two panels (arrow keys, Escape resets)" title="Drag to resize, double click to reset"
+      onPointerDown={onDown} onKeyDown={onKey} onDoubleClick={() => split.set(null)}
+      className="group hidden cursor-col-resize touch-none items-center justify-center rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent lg:flex">
+      <span aria-hidden="true" className="h-12 w-1 rounded bg-line group-hover:bg-muted" />
+    </div>
+  );
+}
+
 export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
   data: Overview; issues: Issue[]; rev: number; now: number; link: LinkState; notify: Notify; reload: () => void;
 }) {
@@ -134,6 +166,8 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
   const { prefs, save: savePrefs } = useMyPrefs();
   const hidden = new Set<Hideable>(prefs.hide ?? []);
   const setShown = (k: Hideable, on: boolean) => { const next = (["maint", "stacks", "recent", "top"] as Hideable[]).filter((x) => (x === k ? !on : hidden.has(x))); void savePrefs({ hide: next }).catch(() => notify("Could not save", "err")); };
+  const split = useSplit();
+  const both = !hidden.has("stacks") && !hidden.has("recent");
   const c = data.counts;
   const total = (c.up ?? 0) + (c.warning ?? 0) + (c.down ?? 0) + (c.unknown ?? 0);
   const inMaint = data.devices.filter((d) => d.maint).length;
@@ -221,9 +255,9 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
 
       {hidden.has("maint") ? null : <MaintPanel devices={data.devices} canAct={canAct} notify={notify} reload={reload} />}
 
-      <div className="flex flex-wrap gap-[18px]">
-        {hidden.has("stacks") ? null : <div className="min-w-0 flex-[3_1_340px]">
-          <Panel id="groups-h" title={issues.length ? "Stacks and devices" : "Everything is fine"} sub={`${c.up ?? 0} of ${total} sensors up`}>
+      <div ref={split.box} className={both ? "flex flex-col gap-[18px] lg:grid lg:gap-0 lg:[grid-template-columns:var(--cols)]" : "flex flex-col gap-[18px]"} style={both ? ({ "--cols": `${split.pct}% 18px minmax(0,1fr)` } as never) : undefined}>
+        {hidden.has("stacks") ? null : <div className="min-w-0">
+          <Panel id="groups-h" sizeKey="groups" title={issues.length ? "Stacks and devices" : "Everything is fine"} sub={`${c.up ?? 0} of ${total} sensors up`}>
             {groups.length === 0 ? <div className="text-sm text-muted">No sensors yet.</div> : groups.map((g) => (
               <a key={g.name} href={g.stack ? `#/manage?stack=${encodeURIComponent(g.name)}` : "#/manage"} className="-mx-2 flex items-center gap-3 rounded-lg border-t border-line px-2 py-2.5 text-sm hover:bg-page" aria-label={g.stack ? `Show the devices of stack ${g.name}` : `Show all devices (${g.name})`}>
                 <span className="w-[140px] shrink-0 truncate font-semibold" title={g.name}>{g.name}</span>
@@ -236,8 +270,9 @@ export function OverviewPage({ data, issues, rev, now, link, notify, reload }: {
             ))}
           </Panel>
         </div>}
-        {hidden.has("recent") ? null : <div className="min-w-0 flex-[2_1_280px]">
-          <Panel id="ev-h" title="Recent changes">
+        {both ? <Splitter split={split} /> : null}
+        {hidden.has("recent") ? null : <div className="min-w-0">
+          <Panel id="ev-h" sizeKey="recent" title="Recent changes">
             {events.length === 0 ? <div className="text-sm text-muted">No changes yet.</div> : events.map((e) => {
               const s = e.new === "down" ? "text-down-fg" : e.new === "warning" ? "text-warn-fg" : "text-up-fg";
               return (

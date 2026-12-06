@@ -10,7 +10,7 @@ import json
 import threading
 import time
 
-from . import common, db, hosts
+from . import cevents, common, db, hosts
 
 # actions that can change what the Status sensor reports ("health_status: unhealthy" is matched by prefix)
 ACTIONS = {"start", "stop", "die", "restart", "oom", "destroy", "pause", "unpause", "rename"}
@@ -37,7 +37,7 @@ def make_ref(name, host_id):
 def make_due(host_id, name=None):
     """Make the Status sensors of one container (or of every container of a host) due right now."""
     ids = []
-    for r in db.q("SELECT id, config FROM sensors WHERE type='docker_status' AND enabled=1"):
+    for r in db.q("SELECT id, config FROM sensors WHERE type IN ('docker_status','docker_event') AND enabled=1"):
         try:
             ref = json.loads(r["config"] or "{}").get("container", "")
         except ValueError:
@@ -68,6 +68,10 @@ class Watcher:
         if ev is None:                                   # (re)connected: recheck everything of that host
             make_due(host_id)
             return
+        try:
+            cevents.from_docker(host_id, ev)
+        except Exception as e:
+            print(f"[docker-events] could not store event: {e}", flush=True)
         name = relevant(ev)
         if not name:
             return
@@ -138,7 +142,14 @@ class Watcher:
     async def run(self):
         self.loop = asyncio.get_running_loop()
         try:
+            last_prune = 0.0
             while True:
+                if time.time() - last_prune > 3600:
+                    last_prune = time.time()
+                    try:
+                        cevents.prune()
+                    except Exception as e:
+                        print(f"[docker-events] prune: {e}", flush=True)
                 try:
                     want = {0} | {h["id"] for h in hosts.enabled_hosts()}
                 except Exception:

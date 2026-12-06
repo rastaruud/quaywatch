@@ -174,6 +174,8 @@ The **Map** page draws the "depends on" links between devices. **Settings > Gene
     quaywatch.maintenance: "sun 03:00-04:00; mon,thu 22:30-23:15"
   ```
   Days: `mon tue wed thu fri sat sun` (comma separated), `daily`, `weekdays`, `weekend`. Times are 24 hour, local time of the server; `23:30-00:30` belongs to the day it starts on. At most 7 windows. If you delete such a window in the settings it is created again from the label; remove the label instead.
+- **Timeline and container events:** every device page has a Timeline (sensor changes plus Docker's events). Add the sensor type *Container event* to alert on OOM kills, restart loops or an unexpected image change; *Volume size* tracks the size of a Docker volume. Events are kept for 30 days.
+- **Resizable panels:** on the overview, drag the bar between the two top panels or the grip under a panel; arrow keys work too, Escape resets. Remembered in this browser.
 - **Flapping per sensor:** *Edit sensor › Flapping detection*. The time window stays in Settings › General.
 - **Lost password, lost authenticator, broken passkey:** run these inside the container (no one has to be signed in):
   ```
