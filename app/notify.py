@@ -1,13 +1,14 @@
 """Notification delivery: webhook, Discord, Telegram, ntfy, Gotify, Pushover, email."""
 import asyncio
 import json
+import os
 import smtplib
 import ssl
 from email.message import EmailMessage
 
 import httpx
 
-from . import db, mailer, webpush
+from . import actionlinks, common, db, mailer, webpush
 
 NOTIFY_TYPES = {"webhook", "discord", "telegram", "ntfy", "gotify", "pushover", "email", "webpush"}
 NAME = "Quaywatch"      # set by main from NAME
@@ -30,6 +31,9 @@ def format_text(ev):
     text = f"{icon} {ev['device_name']} / {ev['sensor_name']}: {ev['old']} → {ev['new']}\n{ev.get('message') or ''}".strip()
     if ev.get("runbook") and ev["new"] in ("down", "warning"):
         text += f"\n\nWhat to do: {ev['runbook']}"
+    links = ev.get("links") or {}
+    if links:
+        text += "\n\n" + "\n".join(f"{actionlinks.LABEL[k]}: {u}" for k, u in links.items() if k in actionlinks.LABEL)
     return text
 
 
@@ -56,6 +60,8 @@ async def send(n, ev):
             raise ValueError("ntfy needs a topic (and a http(s) server)")
         hdr = {"Title": _title(ev).encode("ascii", "ignore").decode() or NAME, "Priority": str(_prio(ev)),
                "Tags": {"down": "rotating_light", "warning": "warning", "up": "white_check_mark"}.get(ev["new"], "wrench")}
+        if ev.get("links"):
+            hdr["Actions"] = "; ".join(f"view, {actionlinks.LABEL[k]}, {u}" for k, u in ev["links"].items() if k in actionlinks.LABEL)
         if cfg.get("token"):
             hdr["Authorization"] = "Bearer " + cfg["token"]
         async with httpx.AsyncClient(timeout=10) as cl:
@@ -82,8 +88,10 @@ async def send(n, ev):
         if not token or not chat:
             raise ValueError("telegram needs token and chat_id")
         async with httpx.AsyncClient(timeout=10) as cl:
-            r = await cl.post(f"https://api.telegram.org/bot{token}/sendMessage",
-                              json={"chat_id": chat, "text": text})
+            body = {"chat_id": chat, "text": text}
+            if ev.get("links"):
+                body["reply_markup"] = {"inline_keyboard": [[{"text": actionlinks.LABEL[k], "url": u} for k, u in ev["links"].items() if k in actionlinks.LABEL]]}
+            r = await cl.post(f"https://api.telegram.org/bot{token}/sendMessage", json=body)
             r.raise_for_status()
     elif n["type"] == "email":
         await asyncio.to_thread(_send_email, cfg, ev, text)
@@ -126,6 +134,19 @@ def _send_email(cfg, ev, text):
         s.quit()
 
 
+def with_links(n, ev):
+    """Add acknowledge/restart links when this channel asked for them (Settings > Notifications) and the event is a problem."""
+    if not n["config"].get("action_links") or ev.get("kind") == "info" or ev.get("new") not in ("down", "warning") or not ev.get("sensor_id"):
+        return ev
+    base = (common.kv_get("base_url") or common.kv_get("oidc_public_url") or "").strip().rstrip("/")
+    try:
+        links = actionlinks.links_for(ev["sensor_id"], base, os.environ.get("DOCKMON_READONLY", "0") in ("1", "true", "yes"))
+    except Exception as e:
+        print(f"[notify] could not make action links: {e}", flush=True)
+        return ev
+    return {**ev, "links": links} if links else ev
+
+
 async def dispatch(ev):
     """Send an event to every enabled notification subscribed to its new state."""
     rows = db.q("SELECT * FROM notifications WHERE enabled=1")
@@ -136,7 +157,7 @@ async def dispatch(ev):
         if not (ev["new"] in states or (ev.get("kind") == "info" and states & {"down", "warning"})):
             continue
         try:
-            await send(n, ev)
+            await send(n, with_links(n, ev))
         except Exception as e:
             print(f"[notify] '{n['name']}' failed: {e}", flush=True)
 

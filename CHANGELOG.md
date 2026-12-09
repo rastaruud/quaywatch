@@ -2,6 +2,14 @@
 
 Newest first. The release notes on GitHub are taken from the section with the same version number.
 
+## 1.9.27
+- **Buttons in alerts:** a notification channel can add two links to every problem alert: *Acknowledge* and *Restart* (restart only for containers). Switch it on per channel (Settings › Alerts › Notifications › "Add buttons to problem alerts"); it needs the public address (Settings › E-mail). Ntfy shows real buttons, Telegram inline buttons, other channels a link. Safety:
+  - each link is random (192 bit), stored only as a hash, works **once**, expires after 6 hours and stops working as soon as the problem is over or the sensor is deleted;
+  - opening the link only shows a page – chat apps that preview links cannot use it up. Only the button on the page acts;
+  - a failed action still uses the link up; READONLY=1 removes the restart link; the address allow-list still applies; every use is written to the audit log as "alert link".
+- **Scheduled actions** (Settings › System › Scheduled actions): start, stop, restart or update a container at a time of day on chosen weekdays, with *Run now*. Uses the server clock; a run that could not start on time (Quaywatch was off) is skipped after 10 minutes instead of happening hours late; failures are reported through your notifications. Part of the YAML/JSON export.
+- **Second place** (Settings › Alerts › Second place): ping, port and web sensors can ask another Quaywatch before they report "down" (checkbox *Ask a second place before reporting down*). Down from both places = red "confirmed down from …"; reachable from there = yellow "the problem is probably on this side of the network"; second place not answering = red with a note. The other Quaywatch is switched on under *Be a second place for another Quaywatch*: it answers only ping, port and web checks, only with the shared key, at most 60 requests a minute. Keys are not part of the export.
+
 ## 1.9.26
 - **Timeline per device:** the device page has a Timeline listing everything that happened to it, newest first: sensor status changes together with what Docker itself reported for the container (started, stopped with exit code, killed for running out of memory, health check failing or passing, image changed). "Show more" loads up to 200 entries. API: `GET /api/devices/{id}/timeline`.
 - **Container event sensor** (add it by hand: type *Container event*): watches one container for

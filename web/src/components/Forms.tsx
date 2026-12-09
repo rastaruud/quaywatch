@@ -9,9 +9,9 @@ type Cfg = Record<string, string | number | boolean | null>;
 type FieldSpec = [key: string, label: string, kind: "text" | "number" | "checkbox" | "select", options?: [string, string][]];
 
 export const SFIELDS: Record<string, FieldSpec[]> = {
-  ping: [["host", "Host (blank = device host)", "text"]],
-  http: [["url", "URL", "text"], ["expect_status", "Expected status code (blank = any below 400)", "number"], ["keyword", "Must contain text (optional)", "text"], ["verify_tls", "Verify TLS certificate", "checkbox"]],
-  port: [["host", "Host (blank = device host)", "text"], ["port", "Port", "number"]],
+  ping: [["host", "Host (blank = device host)", "text"], ["confirm_second", "Ask a second place before reporting down (Settings › Alerts › Second place)", "checkbox"]],
+  http: [["url", "URL", "text"], ["expect_status", "Expected status code (blank = any below 400)", "number"], ["keyword", "Must contain text (optional)", "text"], ["verify_tls", "Verify TLS certificate", "checkbox"], ["confirm_second", "Ask a second place before reporting down (Settings › Alerts › Second place)", "checkbox"]],
+  port: [["host", "Host (blank = device host)", "text"], ["port", "Port", "number"], ["confirm_second", "Ask a second place before reporting down (Settings › Alerts › Second place)", "checkbox"]],
   docker_status: [["container", "Container name", "text"]], docker_cpu: [["container", "Container name", "text"]],
   docker_mem: [["container", "Container name", "text"]], docker_net: [["container", "Container name", "text"]],
   docker_image: [["container", "Container name", "text"]],
@@ -32,7 +32,7 @@ const BACKUP_PRESETS: [string, string, number, number][] = [["Daily backup", "Ba
 const UNIT: Record<string, string> = { ping: "ms", http: "ms", port: "ms", docker_cpu: "% CPU", docker_mem: "% memory", docker_net: "kB/s", ssl_cert: "days left – turns yellow / red when the value is AT OR BELOW the limit", docker_image: "not used", heartbeat: "not used – the state follows the check-ins", domain_expiry: "days left – turns yellow / red when the value is AT OR BELOW the limit", disk_forecast: "days until the disk is full – yellow / red when AT OR BELOW the limit", dns: "ms for the answer", inet_quality: "ms average round trip (packet loss has its own limits above)", docker_log: "matching lines in the look-back time – yellow / red at or above the limit", docker_event: "not used – the state follows the events", docker_volume: "GB used – yellow / red at or above the limit (sizes are refreshed every 10 minutes)" };
 
 /** Checkboxes that start unticked (all others start ticked). */
-const OFF_BY_DEFAULT = new Set(["regex"]);
+const OFF_BY_DEFAULT = new Set(["regex", "confirm_second"]);
 const checked = (k: string, v: unknown) => (OFF_BY_DEFAULT.has(k) ? v === true : v !== false);
 
 const orNull = (v: string): number | null => (v.trim() === "" || Number.isNaN(Number(v)) ? null : Number(v));

@@ -8,6 +8,8 @@ import { KeysTab } from "./Keys";
 import { MailTab } from "./Mail";
 import { MaintenanceTab } from "./Maintenance";
 import { NotificationsTab } from "./Notifications";
+import { SchedulesTab } from "./Schedules";
+import { SecondPlaceTab } from "./SecondPlace";
 import { SecurityTab } from "./Security";
 import { SsoTab } from "./Sso";
 import { StatusTab } from "./StatusPage";
@@ -16,9 +18,9 @@ import type { Notify } from "./kit";
 
 const GROUPS: { key: string; label: string; tabs: [string, string][] }[] = [   // sections and pages in alphabetical order
   { key: "access", label: "Access", tabs: [["security", "Security"], ["sso", "Single sign-on"], ["users", "Users"]] },
-  { key: "alerts", label: "Alerts", tabs: [["mail", "E-mail"], ["maintenance", "Maintenance"], ["notifications", "Notifications"]] },
+  { key: "alerts", label: "Alerts", tabs: [["mail", "E-mail"], ["maintenance", "Maintenance"], ["notifications", "Notifications"], ["second", "Second place"]] },
   { key: "integrations", label: "Integrations", tabs: [["keys", "API keys"], ["status", "Status page"], ["hooks", "Webhooks"]] },
-  { key: "system", label: "System", tabs: [["backup", "Backup & import"], ["hosts", "Docker hosts"], ["general", "General"]] },
+  { key: "system", label: "System", tabs: [["backup", "Backup & import"], ["hosts", "Docker hosts"], ["general", "General"], ["schedules", "Scheduled actions"]] },
 ];
 const ALL = GROUPS.flatMap((g) => g.tabs.map(([k]) => k));
 
@@ -51,6 +53,8 @@ export function SettingsPage({ data, now, notify, reload }: { data: Overview; no
         {tab === "notifications" ? <NotificationsTab notify={notify} /> : null}
         {tab === "mail" ? <MailTab devices={data.devices} types={data.types ?? {}} notify={notify} /> : null}
         {tab === "maintenance" ? <MaintenanceTab devices={data.devices} tz={data.tz ?? ""} notify={notify} /> : null}
+        {tab === "second" ? <SecondPlaceTab now={now} notify={notify} /> : null}
+        {tab === "schedules" ? <SchedulesTab devices={data.devices} notify={notify} /> : null}
         {tab === "hosts" ? <HostsTab devices={data.devices} notify={notify} reload={reload} /> : null}
         {tab === "users" ? <UsersTab me={data.user} now={now} notify={notify} /> : null}
         {tab === "security" ? <SecurityTab notify={notify} /> : null}

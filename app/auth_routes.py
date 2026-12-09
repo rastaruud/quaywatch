@@ -22,10 +22,10 @@ STATIC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 # reachable without signing in (they carry their own proof, or are the sign-in itself)
 PUBLIC_PATHS = {"/login", "/api/login", "/api/login/mfa", "/api/login/passkey/begin", "/api/login/passkey/finish", "/api/logout", "/api/health", "/api/brand", "/api/agent/report",
                 "/favicon.ico", "/manifest.webmanifest", "/sw.js", "/offline.html", "/api/oidc/start", "/api/oidc/callback",
-                "/status", "/api/public/status"}
-PUBLIC_PREFIXES = ("/static/", "/agent/", "/api/heartbeat/", "/api/hook/")
+                "/status", "/api/public/status", "/api/probe"}
+PUBLIC_PREFIXES = ("/static/", "/agent/", "/api/heartbeat/", "/api/hook/", "/a/")
 # machine endpoints / public pages are not restricted by the address allow-list
-NO_IP_CHECK = ("/api/agent/report", "/api/heartbeat/", "/api/hook/", "/status", "/api/public/status", "/api/health")
+NO_IP_CHECK = ("/api/agent/report", "/api/heartbeat/", "/api/hook/", "/status", "/api/public/status", "/api/health", "/api/probe")
 
 
 def _is_https(request):
@@ -84,7 +84,7 @@ async def guard(request: Request, call_next):
     ctx.set((who, ip))
     # CSRF defence in depth: browsers send Origin on cross-site writes; it must match our own host
     if request.method not in ("GET", "HEAD", "OPTIONS") and path.startswith("/api/") and path != "/api/agent/report" \
-            and not path.startswith(("/api/heartbeat/", "/api/hook/")):
+            and not path.startswith(("/api/heartbeat/", "/api/hook/", "/api/probe")):
         origin = request.headers.get("origin")
         if origin and origin != "null":
             ok_hosts = {request.headers.get("host"), request.headers.get("x-forwarded-host")}

@@ -174,6 +174,9 @@ The **Map** page draws the "depends on" links between devices. **Settings > Gene
     quaywatch.maintenance: "sun 03:00-04:00; mon,thu 22:30-23:15"
   ```
   Days: `mon tue wed thu fri sat sun` (comma separated), `daily`, `weekdays`, `weekend`. Times are 24 hour, local time of the server; `23:30-00:30` belongs to the day it starts on. At most 7 windows. If you delete such a window in the settings it is created again from the label; remove the label instead.
+- **Buttons in alerts:** Settings › Alerts › Notifications › edit a channel › *Add buttons to problem alerts*. Links work once, expire after 6 hours and need the public address (Settings › E-mail). Opening a link shows a page; only its button acts.
+- **Scheduled actions:** Settings › System › Scheduled actions, for example restart `gluetun` every day at 04:00 (server time).
+- **Second place:** install Quaywatch on a second machine elsewhere, switch on Settings › Alerts › Second place › *Be a second place*, enter its address and key on the main one, then tick *Ask a second place before reporting down* on the sensors that should use it.
 - **Timeline and container events:** every device page has a Timeline (sensor changes plus Docker's events). Add the sensor type *Container event* to alert on OOM kills, restart loops or an unexpected image change; *Volume size* tracks the size of a Docker volume. Events are kept for 30 days.
 - **Resizable panels:** on the overview, drag the bar between the two top panels or the grip under a panel; arrow keys work too, Escape resets. Remembered in this browser.
 - **Flapping per sensor:** *Edit sensor › Flapping detection*. The time window stays in Settings › General.

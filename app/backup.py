@@ -8,7 +8,7 @@ import time
 from fastapi import HTTPException, Request
 from fastapi.responses import Response
 
-from . import cfgyaml, common, db, deps, kuma, sensors
+from . import cfgyaml, common, db, deps, kuma, schedules, sensors
 from .common import audit, kv_get, kv_set
 
 FORMAT = "quaywatch-config"
@@ -57,6 +57,8 @@ def export_config():
     maint = [{k: m[k] for k in ("name", "kind", "start_ts", "end_ts", "days", "start_min", "end_min", "enabled")}
              | {"device": names[m["device_id"]]["name"] if m["device_id"] in names else None}
              for m in db.q("SELECT * FROM maintenance WHERE auto=0 ORDER BY id")]
+    sched = [{"name": r["name"], "container": r["container"], "action": r["action"], "days": r["days"], "time": schedules.fmt_time(r["minute"]), "enabled": bool(r["enabled"])}
+             for r in db.q("SELECT * FROM schedules ORDER BY id")]
     hosts = [{k: h[k] for k in ("name", "kind", "address", "tls", "ssh_user", "ssh_port", "ssh_proxy", "ssh_sni", "enabled", "note")}
              for h in db.q("SELECT * FROM hosts ORDER BY id")]
     settings = {r["key"]: r["value"] for r in db.q("SELECT key, value FROM settings") if r["key"] in SETTING_KEYS or r["key"].startswith("warn_") or r["key"].startswith("crit_")}
@@ -64,7 +66,7 @@ def export_config():
     return {"format": FORMAT, "version": 1, "app": common.name(), "app_version": common.VERSION, "exported": time.time(),
             "note": "Secrets (passwords, tokens, keys, certificates, user accounts) are not part of this file.",
             "limits": _m.get_settings(), "settings": settings, "devices": out_devs, "notifications": notifs, "alert_rules": rules,
-            "maintenance": maint, "hosts": hosts}
+            "maintenance": maint, "schedules": sched, "hosts": hosts}
 
 
 # ----------------------------------------------------------------- import ----
@@ -99,7 +101,7 @@ def import_config(data, dry=False):
     if int(data.get("version", 0)) != 1:
         raise HTTPException(400, "unsupported configuration version")
     r = {"devices_added": 0, "devices_updated": 0, "sensors_added": 0, "sensors_updated": 0, "notifications": 0, "rules": 0,
-         "maintenance": 0, "hosts": 0, "settings": 0, "skipped": [], "warnings": []}
+         "maintenance": 0, "schedules": 0, "hosts": 0, "settings": 0, "skipped": [], "warnings": []}
     devs = data.get("devices") or []
     if not isinstance(devs, list) or len(devs) > 5000:
         raise HTTPException(400, "devices must be a list (max 5000)")
@@ -218,6 +220,21 @@ def import_config(data, dry=False):
             db.x("INSERT INTO maintenance(name, device_id, kind, start_ts, end_ts, days, start_min, end_min, enabled) VALUES (?,?,?,?,?,?,?,?,?)",
                  (m["name"][:100], dev["id"] if dev else None, m["kind"], _num(m.get("start_ts")), _num(m.get("end_ts")), str(m.get("days") or "")[:20],
                   m.get("start_min"), m.get("end_min"), int(bool(m.get("enabled", True)))))
+    for sc in data.get("schedules") or []:
+        try:
+            minute, days = schedules.parse_time(sc.get("time")), schedules.clean_days(sc.get("days"))
+            ok = isinstance(sc, dict) and sc.get("name") and sc.get("action") in schedules.ACTIONS and minute is not None and sc.get("container")
+        except (ValueError, AttributeError):
+            ok = False
+        if not ok:
+            r["skipped"].append(f"schedule {sc.get('name') if isinstance(sc, dict) else '?'}: not valid")
+            continue
+        if db.one("SELECT 1 FROM schedules WHERE name=?", (sc["name"],)):
+            continue
+        r["schedules"] += 1
+        if not dry:
+            db.x("INSERT INTO schedules(name, container, action, days, minute, enabled, created) VALUES (?,?,?,?,?,?,?)",
+                 (str(sc["name"])[:60], str(sc["container"])[:200], sc["action"], days, minute, int(bool(sc.get("enabled", True))), time.time()))
     for h in data.get("hosts") or []:
         if not isinstance(h, dict) or not h.get("name") or h.get("kind") not in ("tcp", "ssh"):
             continue

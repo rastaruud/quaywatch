@@ -3,7 +3,7 @@ import { api } from "../../api";
 import { PhoneNotifications } from "./Push";
 import { Badge, Btn, Check, CheckList, Field, FormModal, Intro, Loading, Select, Table, errText, numOr, useLoad, type Notify } from "./kit";
 
-interface Notif { id: number; name: string; type: string; config: Record<string, string | number | null>; states: string; enabled: boolean }
+interface Notif { id: number; name: string; type: string; config: Record<string, string | number | boolean | null>; states: string; enabled: boolean }
 const FIELDS: Record<string, [string, string, string][]> = {
   webhook: [["url", "Webhook URL (POST JSON; Slack-compatible)", "text"]],
   discord: [["webhook_url", "Discord webhook URL", "password"]],
@@ -46,9 +46,11 @@ function NotifForm({ n, onClose, onSaved }: { n: Notif | null; onClose: () => vo
   const [cfg, setCfg] = useState<Record<string, string>>(Object.fromEntries(Object.entries(n?.config ?? {}).map(([k, v]) => [k, v == null ? "" : String(v)])));
   const [states, setStates] = useState(n?.states ?? "down,warning,up");
   const [enabled, setEnabled] = useState(n?.enabled ?? true);
+  const [links, setLinks] = useState(n?.config?.action_links === true);
   const save = async () => {
-    const config: Record<string, string | number | null> = {};
+    const config: Record<string, string | number | boolean | null> = {};
     for (const [k, , t] of FIELDS[type]) config[k] = t === "number" ? (cfg[k]?.trim() ? numOr(cfg[k], 0) : null) : cfg[k] ?? "";
+    if (links && type !== "webpush") config.action_links = true;
     const body = { name, type, config, states, enabled };
     await (n ? api(`/api/notifications/${n.id}`, "PUT", body) : api("/api/notifications", "POST", body));
     await onSaved();
@@ -59,6 +61,8 @@ function NotifForm({ n, onClose, onSaved }: { n: Notif | null; onClose: () => vo
       <Select label="Type" value={type} onChange={setType} options={Object.keys(FIELDS).map((t) => [t, t])} />
       {type === "webpush" ? <p className="m-0 text-sm text-muted">Sends to every phone or browser listed under “Phone notifications”. It needs no settings of its own.</p> : null}
       {FIELDS[type].map(([k, label, t]) => <Field key={type + k} label={label} type={t} value={n?.type === type || cfg[k] !== undefined ? cfg[k] ?? "" : ""} onChange={(v) => setCfg({ ...cfg, [k]: v })} />)}
+      {type !== "webpush" ? <Check label="Add buttons to problem alerts: Acknowledge and Restart" checked={links} onChange={setLinks}
+        hint="Each alert gets two personal links that work once and expire after 6 hours. Opening a link only shows a page; the button on it does the work. Needs the public address under Settings › E-mail. Anyone who can read the alert can use them, so enable this only for channels that are private to you." /> : null}
       <CheckList label="Send on states" all={STATES} value={states} onChange={setStates} />
       <Check label="Enabled" checked={enabled} onChange={setEnabled} />
     </FormModal>

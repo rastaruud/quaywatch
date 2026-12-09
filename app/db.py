@@ -63,6 +63,35 @@ CREATE TABLE IF NOT EXISTS container_events (
     action TEXT NOT NULL,
     detail TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS action_links (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_hash TEXT NOT NULL UNIQUE,
+    sensor_id INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    created REAL NOT NULL,
+    expires REAL NOT NULL,
+    used_ts REAL,
+    used_by TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS schedules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    container TEXT NOT NULL,
+    action TEXT NOT NULL,
+    days TEXT NOT NULL DEFAULT '0,1,2,3,4,5,6',
+    minute INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    last_day TEXT NOT NULL DEFAULT '',
+    last_result TEXT NOT NULL DEFAULT '',
+    created REAL NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS probes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    secret TEXT NOT NULL,
+    created REAL NOT NULL DEFAULT 0
+);
 CREATE INDEX IF NOT EXISTS idx_cev_c ON container_events(container, host_id, ts);
 CREATE TABLE IF NOT EXISTS notifications (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

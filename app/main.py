@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import alerts, auth, auth_routes, autorestart, backup, common, db, dockerops, dockerwatch, hosts, installers, live, logsearch, maint, notify, oidc, passhash, passkeys, sensors, statuspage, stats, triggers
-from . import certdisc, cevents, deps, labelmaint, noise, push_routes, releasenotes, report_routes, snooze, stackops, top, updatecheck
+from . import actionlinks, certdisc, cevents, probe, schedules, deps, labelmaint, noise, push_routes, releasenotes, report_routes, snooze, stackops, top, updatecheck
 from .common import NAME, TAGLINE, ACCENT, LOGO_URL, BRANDING_DIR, VERSION, audit, ctx as _ctx, hash_token as _hash
 from .auth_routes import guard, login, login_mfa, logout, login_page, LoginIn, public_base, add_key, list_keys, del_key, KeyIn  # noqa: F401
 
@@ -74,6 +74,8 @@ async def apply_result(s, device, res: sensors.Result):
             elif hit(s["warn"]):
                 status, msg = "warning", f"{msg} ({word} warning limit {s['warn']:g})"
     old = s["status"]
+    if status == "down" and old != "down" and probe.wanted(s):
+        status, msg = await probe.confirm(s, device, msg)           # opt-in: a second place must agree before "down"
     unit = sensors.SENSOR_TYPES.get(s["type"], ("", ""))[1]
     since = s["since"] if status == old and s["since"] else now
     db.x("UPDATE sensors SET status=?, value=?, unit=?, message=?, last_check=?, since=?, fails=? WHERE id=?",
@@ -81,6 +83,8 @@ async def apply_result(s, device, res: sensors.Result):
     db.x("INSERT INTO readings(sensor_id, ts, value, value2, status) VALUES (?,?,?,?,?)",
          (s["id"], now, res.value, res.value2, status))
     live.mark(status != old)
+    if status == "up" and old != "up":
+        actionlinks.expire_sensor(s["id"])
     mw = maint.active(device["id"], now)
     par = None if mw else parent_down(device)
     if status != old:
@@ -260,6 +264,8 @@ async def scheduler():
                 spawn(report_routes.maybe_send())
                 spawn(noise.check_stable())
                 spawn(dockerops.run_scheduled(_notify_info, _after_action))
+                spawn(schedules.run_due(hook_action, _notify_info))
+                actionlinks.prune()
             if now - last_purge > 3600:
                 last_purge = now
                 cutoff = now - common.retention_days() * 86400
@@ -1052,6 +1058,9 @@ async def hook_action(ref, action):
 
 
 triggers.register(app, hook_action)
+actionlinks.register(app, hook_action, lambda sid, note: alerts.ack_sensor(sid, alerts.AckIn(note=note)), READONLY)
+schedules.register(app, hook_action, _notify_info)
+probe.register(app)
 dockerops.register(app, _after_action)
 
 

@@ -40,7 +40,7 @@ def normalize(data):
     """A copy of the export that is the same for the same configuration: no volatile keys, lists sorted by name, settings sorted by key."""
     out = {k: v for k, v in data.items() if k not in VOLATILE}
     out["devices"] = sorted(out.get("devices") or [], key=lambda d: (str(d.get("source", "")), str(d.get("name", "")).lower(), str(d.get("ext_id", ""))))
-    for k in ("notifications", "alert_rules", "maintenance", "hosts"):
+    for k in ("notifications", "alert_rules", "maintenance", "schedules", "hosts"):
         out[k] = _by_name(out.get(k) or [])
     for k in ("settings", "limits"):
         out[k] = dict(sorted((out.get(k) or {}).items()))
