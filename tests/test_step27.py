@@ -237,10 +237,15 @@ def web(monkeypatch):
 
         class HTMLResponse:
             def __init__(self, content, status_code=200, headers=None):
-                self.body, self.status_code, self.headers = content, status_code, headers or {}
+                self.body, self.status_code, self.headers = content.encode(), status_code, headers or {}
         f.HTTPException, f.Request, r.HTMLResponse = HTTPException, object, HTMLResponse
         monkeypatch.setitem(sys.modules, "fastapi", f)
         monkeypatch.setitem(sys.modules, "fastapi.responses", r)
+
+
+def text(r):
+    """The body of a response as text: the real HTMLResponse keeps bytes, the stand-in used without FastAPI keeps str."""
+    return r.body.decode() if isinstance(r.body, bytes) else r.body
 
 
 class FakeApp:
@@ -277,7 +282,7 @@ def test_get_never_acts_and_post_acts_once(tmp_path, web):
     show, act, log, req = setup_pages()
     for _ in range(3):                                                           # a link preview fetches the page again and again
         r = asyncio.run(show(restart_t))
-        assert r.status_code == 200 and "<form method=post" in r.body and "web" in r.body
+        assert r.status_code == 200 and "<form method=post" in text(r) and "web" in text(r)
     assert log == [] and actionlinks.state(actionlinks.lookup(restart_t))[0] == "ok"
     for h in ("Cache-Control", "Referrer-Policy", "Content-Security-Policy", "X-Frame-Options"):
         assert h in r.headers
@@ -313,8 +318,8 @@ def test_failure_burns_the_link_and_output_is_escaped(tmp_path, web):
     tok = actionlinks.make(s, "restart")
     show, act, log, req = setup_pages()
     r = asyncio.run(act(tok, req))
-    assert r.status_code == 502 and "<b>" not in r.body and "&lt;b&gt;" in r.body
+    assert r.status_code == 502 and "<b>" not in text(r) and "&lt;b&gt;" in text(r)
     assert asyncio.run(act(tok, req)).status_code == 410 and log == [("broken", "restart")]
     db.x("UPDATE sensors SET message='<img src=x onerror=alert(1)>' WHERE id=?", (s,))
     t2 = actionlinks.make(s, "ack")
-    assert "<img" not in asyncio.run(show(t2)).body
+    assert "<img" not in text(asyncio.run(show(t2)))

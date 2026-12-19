@@ -2,6 +2,9 @@
 
 Newest first. The release notes on GitHub are taken from the section with the same version number.
 
+## 1.9.27d
+- Test fix only: the tests for the alert-link pages compared text with the byte body of the real FastAPI response.
+
 ## 1.9.27c
 - **No image check for self-built containers:** the automatic "Image update" sensor is no longer created for a container when
   - its image was built on the host (no registry digest; detected automatically),
