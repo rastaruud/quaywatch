@@ -17,7 +17,7 @@ def _read_version():
     for f in (Path(__file__).resolve().parent.parent / "VERSION", Path("/srv/VERSION")):
         try:
             v = f.read_text().strip()
-            if re.fullmatch(r"\d+(\.\d+){1,3}", v):
+            if re.fullmatch(r"\d+(\.\d+){1,3}[a-z]?", v):
                 return v
         except OSError:
             pass

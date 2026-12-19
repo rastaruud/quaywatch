@@ -2,6 +2,9 @@
 
 Newest first. The release notes on GitHub are taken from the section with the same version number.
 
+## 1.9.27e
+- **Fix:** versions with a letter (1.9.24b, 1.9.27d) were shown as "v0.0.0" in the footer and the update check could not compare them. The version is read correctly again.
+
 ## 1.9.27d
 - Test fix only: the tests for the alert-link pages compared text with the byte body of the real FastAPI response.
 

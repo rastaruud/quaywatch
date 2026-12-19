@@ -96,3 +96,13 @@ def test_sensor_columns_exist_and_default(tmp_path):
     s = db.x("INSERT INTO sensors(device_id, name, type, config, interval) VALUES (?, 's', 'ping', '{}', 60)", (d,))
     row = db.one("SELECT runbook, flap_limit FROM sensors WHERE id=?", (s,))
     assert row["runbook"] == "" and row["flap_limit"] is None
+
+
+def test_version_with_letter_suffix_is_read(tmp_path, monkeypatch):
+    """1.9.24b / 1.9.27d are valid versions; they showed up as 0.0.0 once."""
+    from app import common
+    from pathlib import Path
+    for v, want in (("1.9.27d\n", "1.9.27d"), ("1.9.27", "1.9.27"), ("0.0", "0.0"), ("1.9.x", "0.0.0"), ("1.9.27dd", "0.0.0"), ("", "0.0.0")):
+        (tmp_path / "VERSION").write_text(v)
+        monkeypatch.setattr(Path, "resolve", lambda self, p=tmp_path: p / "app" / "common.py")
+        assert common._read_version() == want, v
