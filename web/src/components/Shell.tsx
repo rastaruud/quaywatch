@@ -33,8 +33,10 @@ export function Sidebar({ brand, role, user, auth, attention, route }: { brand: 
   return (
     <nav aria-label="Main" className="sticky top-0 hidden h-screen w-[232px] shrink-0 flex-col gap-1.5 bg-nav px-3.5 py-5 text-navink md:flex">
       <div className="flex items-center gap-2.5 px-2 pb-5">
-        <Logo brand={brand} size={32} />
-        <span className="truncate text-xl font-bold tracking-wide text-white"><Wordmark name={brand.name} onNav /></span>
+        <a href="#/" aria-label={`${brand.name}: go to the overview`} className="flex min-w-0 items-center gap-2.5 rounded-md text-white no-underline">
+          <Logo brand={brand} size={32} />
+          <span className="truncate text-xl font-bold tracking-wide text-white"><Wordmark name={brand.name} onNav /></span>
+        </a>
       </div>
       {allowed(role).map((n) => (
         <a
@@ -121,8 +123,10 @@ export function StaleStrip({ link }: { link: LinkState }) {
 export function MobileHeader({ brand, attention }: { brand: Brand; attention: number }) {
   return (
     <header className="sticky top-0 z-20 flex items-center gap-2.5 bg-nav px-4 py-3 text-white md:hidden">
-      <Logo brand={brand} size={30} />
-      <span className="flex-1 truncate text-lg font-bold"><Wordmark name={brand.name} onNav /></span>
+      <a href="#/" aria-label={`${brand.name}: go to the overview`} className="flex min-w-0 flex-1 items-center gap-2.5 text-white no-underline">
+        <Logo brand={brand} size={30} />
+        <span className="flex-1 truncate text-lg font-bold"><Wordmark name={brand.name} onNav /></span>
+      </a>
       <a href="#attention" aria-label={attention ? `${attention} items need attention` : "Nothing needs attention"} className="relative flex h-11 w-11 items-center justify-center rounded-lg">
         <Icon name="bell" size={22} />
         {attention > 0 ? <span className="absolute right-1 top-1.5 rounded-full bg-[#C83238] px-1.5 text-[10px] font-bold">{attention}</span> : null}

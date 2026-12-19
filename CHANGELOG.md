@@ -2,6 +2,9 @@
 
 Newest first. The release notes on GitHub are taken from the section with the same version number.
 
+## 1.9.28b
+- **Logo link:** a click on the logo or name at the top left (sidebar and phone header) now opens the overview.
+
 ## 1.9.28
 - **Compare two time ranges:** on a sensor page, "Compare with" overlays the period before, or the same time a day, week or 30 days earlier, as a dashed line (also in the tooltip) and shows average, highest, lowest and approximate availability now versus before, with the change. Only offsets at least as long as the chosen range are offered. API: `GET /api/sensors/{id}/compare?range=&against=previous|day|week|month`.
 - **Status endpoint for dashboards:** `GET /api/status` returns a short JSON summary (overall status, counts, current problems; `?group=`, `?device=`, `?limit=`). API keys get an access level: "read-only" (as before) or "only /api/status", which can read nothing else. The new key dialog shows ready-made examples for Home Assistant (REST sensor) and Homepage (customapi).
