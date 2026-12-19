@@ -125,6 +125,7 @@ See `agent/README.md`. **Agents** page → *Download* gives a ready-to-run `inst
 | `RETENTION_DAYS` | `30` | History retention (also the longest uptime % period) |
 | `AUTODISCOVER` | `1` | Scan Docker every 30 s for new containers |
 | `IMAGE_CHECK` | `1` | Create "Image update" sensors automatically |
+| `IMAGE_CHECK_SKIP` | – | Containers without image check (self-built), comma separated, `*` wildcard. Images built on the host are skipped anyway; label `quaywatch.image-check: "false"` or Settings › General work too |
 | `EXCLUDE` | empty | Comma-separated container names to ignore |
 | `FAIL_RETRIES` | `2` | Consecutive failed checks before Down |
 | `READONLY` | `0` | `1` = hide/disable container start, stop, restart (and auto-restart) |

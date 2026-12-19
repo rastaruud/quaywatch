@@ -16,7 +16,7 @@ LEGACY_FORMATS = ("dockmon-config",)   # files exported by the old DockMon can s
 SETTING_KEYS = ("digest_mode", "digest_to", "digest_hour", "base_url", "status_enabled", "status_title", "status_message", "installer_url",
                 "smtp_host", "smtp_port", "smtp_security", "smtp_user", "smtp_from", "smtp_verify", "require_mfa", "ip_allow",
                 # name/look/retention and alert noise (Settings > General), weekly update digest
-                "ui_name", "ui_tagline", "ui_accent", "ui_retention_days", "ui_history_days", "ui_flap_changes", "ui_flap_minutes", "ui_group_min",
+                "ui_name", "ui_tagline", "ui_accent", "ui_retention_days", "ui_history_days", "ui_flap_changes", "ui_flap_minutes", "ui_group_min", "ui_image_skip",
                 "updates_mode", "updates_day", "updates_hour", "report_mode", "report_to", "report_csv", "report_pdf")
 SECRET_FIELDS = ("token", "password", "user_key", "webhook_url")
 MAX_BYTES = 2_000_000

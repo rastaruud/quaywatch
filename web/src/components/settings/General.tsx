@@ -3,7 +3,7 @@ import { useUpdate } from "../../hooks";
 import { ThemeChoice } from "../ThemeChoice";
 import { api } from "../../api";
 import type { Overview } from "../../types";
-import { Btn, Check, Field, Hint, Intro, Loading, Section, errText, numOr, useLoad, type Notify } from "./kit";
+import { Area, Btn, Check, Field, Hint, Intro, Loading, Section, errText, numOr, useLoad, type Notify } from "./kit";
 
 const KEYS = [["cpu_warn", "CPU warning"], ["cpu_crit", "CPU down"], ["mem_warn", "Memory warning"], ["mem_crit", "Memory down"], ["load_warn", "Load warning"], ["load_crit", "Load down"]] as const;
 
@@ -112,14 +112,14 @@ function UpdateRow({ notify }: { notify: Notify }) {
 }
 
 interface GeneralInfo {
-  name: string; tagline: string; accent: string; retention_days: string; history_days: string; flap_changes: string; flap_minutes: string; group_min: string;
+  name: string; tagline: string; accent: string; retention_days: string; history_days: string; flap_changes: string; flap_minutes: string; group_min: string; image_skip?: string;
   defaults: { name: string; tagline: string; accent: string; retention_days: number; history_days: number; flap_changes: number; flap_minutes: number; group_min: number };
 }
 
 function Identity({ notify }: { notify: Notify }) {
   const { data, error } = useLoad<GeneralInfo>("/api/general");
   if (!data) return <Loading error={error} />;
-  return <><IdentityForm info={data} notify={notify} /><NoiseForm info={data} notify={notify} /></>;
+  return <><IdentityForm info={data} notify={notify} /><NoiseForm info={data} notify={notify} /><SelfBuiltForm info={data} notify={notify} /></>;
 }
 
 function IdentityForm({ info, notify }: { info: GeneralInfo; notify: Notify }) {
@@ -149,6 +149,23 @@ function IdentityForm({ info, notify }: { info: GeneralInfo; notify: Notify }) {
         <Field label="Keep readings (days)" type="number" min={1} max={3650} value={f.retention_days} placeholder={String(d.retention_days)} onChange={(v) => setF({ ...f, retention_days: v })} hint="Raw measurements for the short graphs." />
         <Field label="Keep long-term history (days)" type="number" min={7} max={3650} value={f.history_days} placeholder={String(d.history_days)} onChange={(v) => setF({ ...f, history_days: v })} hint="Hourly averages for the 30-day and longer graphs." />
       </div>
+      <div><Btn kind="primary" disabled={busy} onClick={() => void save()}>Save</Btn></div>
+    </Section>
+  );
+}
+
+function SelfBuiltForm({ info, notify }: { info: GeneralInfo; notify: Notify }) {
+  const [text, setText] = useState(info.image_skip ?? "");
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try { await api("/api/general", "PUT", { image_skip: text }); notify("Saved. The image checks of these containers are removed within a few minutes.", "ok"); } catch (e) { notify(errText(e), "err"); }
+    setBusy(false);
+  };
+  return (
+    <Section id="selfbuilt" title="Self-built containers">
+      <Hint>Every container gets an “Image update” sensor that compares its image with the registry. That makes no sense for images you build yourself. Images built on this host are recognised automatically (they have no registry digest); list the others here, one container name per line, with <code>*</code> as wildcard (for example <code>code-server</code> or <code>my-*</code>). The sensors Quaywatch created for them are removed. A container label <code>quaywatch.image-check: "false"</code> does the same from compose, and <code>"true"</code> forces the check.</Hint>
+      <Area label="Containers without image check" value={text} onChange={setText} rows={4} placeholder={"code-server\nrechnix"} />
       <div><Btn kind="primary" disabled={busy} onClick={() => void save()}>Save</Btn></div>
     </Section>
   );

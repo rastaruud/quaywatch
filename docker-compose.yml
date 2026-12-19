@@ -29,6 +29,7 @@ services:
       RETENTION_DAYS: "30"
       # AUTODISCOVER: "0"             # disable automatic container discovery
       # IMAGE_CHECK: "0"              # no automatic "Image update" sensors (registry lookups)
+      # IMAGE_CHECK_SKIP: "code-server,rechnix"   # self-built containers: no image check (also under Settings > General)
       # HISTORY_DAYS: "365"           # long-range graphs (hourly roll-up)
       # EXEC: "1"                     # allow the container shell for admins (off by default)
       # TRUSTED_PROXIES: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"   # your reverse proxy

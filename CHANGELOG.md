@@ -2,6 +2,14 @@
 
 Newest first. The release notes on GitHub are taken from the section with the same version number.
 
+## 1.9.27c
+- **No image check for self-built containers:** the automatic "Image update" sensor is no longer created for a container when
+  - its image was built on the host (no registry digest; detected automatically),
+  - its name is in the list under Settings › System › General › *Self-built containers* (one per line, `*` and `?` as wildcards; part of the YAML export) or in the stack variable `IMAGE_CHECK_SKIP` (comma separated),
+  - or it has the label `quaywatch.image-check: "false"` (`"true"` forces the check even for an image that looks local).
+
+  The sensors Quaywatch had created for such containers are removed at the next discovery; sensors you made yourself stay. For every other container the sensor is still created automatically, also after deleting it by hand. (1.9.27b's "deleted sensors stay deleted" was dropped in favour of this.)
+
 ## 1.9.27
 - **Buttons in alerts:** a notification channel can add two links to every problem alert: *Acknowledge* and *Restart* (restart only for containers). Switch it on per channel (Settings › Alerts › Notifications › "Add buttons to problem alerts"); it needs the public address (Settings › E-mail). Ntfy shows real buttons, Telegram inline buttons, other channels a link. Safety:
   - each link is random (192 bit), stored only as a hash, works **once**, expires after 6 hours and stops working as soon as the problem is over or the sensor is deleted;

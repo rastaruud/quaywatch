@@ -5,6 +5,7 @@ export interface Sensor {
   device_id: number;
   name: string;
   type: string;
+  auto?: boolean;
   status: string;            // up | warning | down | unknown
   value: number | null;
   unit: string;

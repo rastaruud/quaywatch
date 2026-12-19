@@ -113,8 +113,24 @@ def list_containers_detail(host=None):
             labels = c.labels
         except Exception:
             labels = {}
-        out.append({"name": c.name, "status": c.status, "labels": labels})
+        out.append({"name": c.name, "status": c.status, "labels": labels, "local": _built_here(c)})
     return out
+
+
+_local_cache = {}      # image id -> True when the image has no registry digest
+
+
+def _built_here(c):
+    """True for an image that was built on this host (or loaded from a file): it has no registry digest to compare with."""
+    try:
+        iid = c.attrs.get("Image") or ""
+        if iid not in _local_cache:
+            _local_cache[iid] = not (c.image.attrs.get("RepoDigests") or [])
+            if len(_local_cache) > 2000:
+                _local_cache.clear()
+        return _local_cache[iid]
+    except Exception:
+        return False
 
 
 def docker_action_client(host=None, timeout=60):

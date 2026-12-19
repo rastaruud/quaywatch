@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import alerts, auth, auth_routes, autorestart, backup, common, db, dockerops, dockerwatch, hosts, installers, live, logsearch, maint, notify, oidc, passhash, passkeys, sensors, statuspage, stats, triggers
-from . import actionlinks, certdisc, cevents, probe, schedules, deps, labelmaint, noise, push_routes, releasenotes, report_routes, snooze, stackops, top, updatecheck
+from . import actionlinks, certdisc, cevents, imageskip, probe, schedules, deps, labelmaint, noise, push_routes, releasenotes, report_routes, snooze, stackops, top, updatecheck
 from .common import NAME, TAGLINE, ACCENT, LOGO_URL, BRANDING_DIR, VERSION, audit, ctx as _ctx, hash_token as _hash
 from .auth_routes import guard, login, login_mfa, logout, login_page, LoginIn, public_base, add_key, list_keys, del_key, KeyIn  # noqa: F401
 
@@ -211,8 +211,13 @@ async def discover_host(host_id=None, host_name=""):
         grp = (c["labels"] or {}).get("com.docker.compose.project", "")[:60]
         db.x("UPDATE devices SET grp=? WHERE id=? AND grp!=?", (grp, did, grp))
         for label, type_, warn, crit, interval in DOCKER_DEFAULTS:
-            if type_ == "docker_image" and not IMAGE_CHECK:
-                continue
+            if type_ == "docker_image":
+                if not IMAGE_CHECK:
+                    continue
+                if imageskip.skipped(c["name"], c["labels"], c.get("local")):
+                    # built here, or listed as self-built: no registry to compare with. Drop the sensor Quaywatch made earlier.
+                    db.x("DELETE FROM sensors WHERE device_id=? AND ext_key='docker_image' AND auto=1", (did,))
+                    continue
             added += ensure_sensor(did, type_, label, type_, {"container": ref}, interval, warn, crit)
     return {"ok": True, "containers": len(containers), "added": added}
 
@@ -1375,7 +1380,7 @@ async def read_general():
     """Name, look and retention: what is stored in the database, and what docker-compose.yml would give."""
     return {"name": common.kv_get("ui_name"), "tagline": common.kv_get("ui_tagline"), "accent": common.kv_get("ui_accent"),
             "retention_days": common.kv_get("ui_retention_days"), "history_days": common.kv_get("ui_history_days"),
-            "flap_changes": common.kv_get("ui_flap_changes"), "flap_minutes": common.kv_get("ui_flap_minutes"), "group_min": common.kv_get("ui_group_min"),
+            "flap_changes": common.kv_get("ui_flap_changes"), "flap_minutes": common.kv_get("ui_flap_minutes"), "group_min": common.kv_get("ui_group_min"), "image_skip": common.kv_get("ui_image_skip"),
             "defaults": {"name": common.NAME, "tagline": common.TAGLINE, "accent": common.ACCENT,
                          "retention_days": common._days("-", "RETENTION_DAYS", 30), "history_days": common._days("-", "HISTORY_DAYS", 365),
                          "flap_changes": 6, "flap_minutes": 30, "group_min": 4},
@@ -1387,11 +1392,16 @@ async def read_general():
 async def write_general(body: dict):
     """Empty text = remove the override (docker-compose.yml applies again)."""
     out = {}
-    for k in ("name", "tagline", "accent", "retention_days", "history_days", "flap_changes", "flap_minutes", "group_min"):
+    for k in ("name", "tagline", "accent", "retention_days", "history_days", "flap_changes", "flap_minutes", "group_min", "image_skip"):
         if k not in body:
             continue
         v = str(body[k] if body[k] is not None else "").strip()
-        if k == "name":
+        if k == "image_skip":
+            names = imageskip.split(v)
+            if len(names) > 200 or any(len(n) > 100 or not re.fullmatch(r"[a-z0-9_.*?@-]+", n) for n in names):
+                raise HTTPException(400, "one container name per line: letters, digits and . _ - @, with * or ? as wildcards")
+            v = "\n".join(names)
+        elif k == "name":
             if v and common.clean_name(v) != v:
                 raise HTTPException(400, "the name may only contain letters, digits, spaces and . + - (max. 30)")
         elif k == "tagline":
