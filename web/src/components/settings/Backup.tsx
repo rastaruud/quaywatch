@@ -4,6 +4,11 @@ import { Btn, Hint, Section, errText, type Notify } from "./kit";
 interface Preview { dry: boolean; origin?: string; devices_added: number; devices_updated: number; sensors_added: number; sensors_updated: number; notifications: number; rules: number; maintenance?: number; warnings?: string[]; skipped?: string[] }
 const summary = (j: Preview) => `${j.dry ? "Preview: nothing changed yet" : "Imported"}${j.origin === "kuma" ? " (Uptime Kuma backup)" : ""}\n\nDevices: ${j.devices_added} new, ${j.devices_updated} updated\nSensors: ${j.sensors_added} new, ${j.sensors_updated} updated\nNotification channels: ${j.notifications}\nAlert rules: ${j.rules}${j.maintenance !== undefined ? `\nMaintenance windows: ${j.maintenance}` : ""}${j.warnings?.length ? "\n\nNotes:\n- " + j.warnings.join("\n- ") : ""}${j.skipped?.length ? "\n\nSkipped:\n- " + j.skipped.join("\n- ") : ""}`;
 
+interface DriftItem { area: string; name: string; kind: "only_file" | "only_running" | "differs"; fields: { field: string; file: unknown; running: unknown }[] }
+interface Drift { source: string; in_sync: boolean; total: number; truncated: boolean; summary: { only_file: number; only_running: number; differs: number }; items: DriftItem[] }
+const KIND: Record<string, string> = { only_file: "Only in the file", only_running: "Only here (running)", differs: "Different" };
+const show = (v: unknown) => (v === null || v === undefined || v === "" ? "(empty)" : typeof v === "string" ? v : JSON.stringify(v));
+
 export function BackupTab({ name, notify, reload }: { name: string; notify: Notify; reload: () => void }) {
   const [text, setText] = useState("");
   const [out, setOut] = useState("");
@@ -21,6 +26,18 @@ export function BackupTab({ name, notify, reload }: { name: string; notify: Noti
     try { const t = await f.text(); setText(t); const r = await fetch("/api/config/import?dry=1", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: t }); const j = (await r.json().catch(() => ({}))) as Preview & { detail?: string }; if (!r.ok) throw new Error(j.detail || r.statusText); setOut(summary(j)); setReady(true); }
     catch (x) { setErr(errText(x)); }
   };
+  const [drift, setDrift] = useState<Drift | null>(null);
+  const [derr, setDerr] = useState("");
+  const compare = async (body: string | null) => {
+    setDerr(""); setDrift(null);
+    try {
+      const r = await fetch("/api/config/drift", { method: body === null ? "GET" : "POST", credentials: "same-origin", headers: body === null ? {} : { "Content-Type": "application/json" }, body: body ?? undefined });
+      const j = (await r.json().catch(() => ({}))) as Drift & { detail?: string };
+      if (!r.ok) throw new Error(j.detail || r.statusText);
+      setDrift(j);
+    } catch (x) { setDerr(errText(x)); }
+  };
+  const pickDrift = async (e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; if (f) await compare(await f.text()); };
   const apply = async () => { try { const j = await send(false); setOut(summary(j)); setReady(false); notify("Import done", "ok"); reload(); } catch (x) { setErr(errText(x)); } };
   return (
     <div className="flex flex-col gap-4">
@@ -40,6 +57,28 @@ export function BackupTab({ name, notify, reload }: { name: string; notify: Noti
         {err ? <div role="alert" className="rounded-lg border border-down-line bg-down-bg p-2 text-sm text-down-fg">{err}</div> : null}
         {out ? <pre role="status" className="m-0 overflow-auto rounded-lg bg-page p-3 font-mono text-xs">{out}</pre> : null}
         {ready ? <div><Btn kind="primary" onClick={() => void apply()}>Apply import</Btn></div> : null}
+      </Section>
+      <Section id="drift" title="Compare with a configuration file (drift check)">
+        <Hint>Is the running {name} still the same as the file in your Git repository? Choose a YAML or JSON export and see what was added, removed or changed since. Nothing is changed. Secrets are never compared. If the stack has <code>CONFIG_FILE: /config/quaywatch.yaml</code> (a folder mounted into the container), the second button compares with that file.</Hint>
+        <input type="file" aria-label="File to compare with" accept=".yaml,.yml,.json,text/yaml,application/json" onChange={(e: ChangeEvent<HTMLInputElement>) => void pickDrift(e)} className="text-sm" />
+        <div><Btn onClick={() => void compare(null)}>Compare with the file on the server</Btn></div>
+        {derr ? <div role="alert" className="rounded-lg border border-down-line bg-down-bg p-2 text-sm text-down-fg">{derr}</div> : null}
+        {drift ? (
+          <div role="status" className="flex flex-col gap-2 text-sm">
+            <p className="m-0 font-semibold">{drift.in_sync ? "In sync: nothing differs." : `${drift.total} difference${drift.total === 1 ? "" : "s"}: ${drift.summary.differs} changed, ${drift.summary.only_running} only here, ${drift.summary.only_file} only in the file.`} <span className="font-normal text-muted">({drift.source === "upload" ? "uploaded file" : drift.source})</span></p>
+            {drift.items.length ? (
+              <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                {drift.items.map((i, n) => (
+                  <li key={n} className="rounded-lg border border-line p-2">
+                    <b>{i.name}</b> <span className="text-muted">· {i.area} · {KIND[i.kind]}</span>
+                    {i.fields.map((f) => <div key={f.field} className="break-words font-mono text-xs text-muted">{f.field}: file {show(f.file)} → here {show(f.running)}</div>)}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {drift.truncated ? <p className="m-0 text-muted">Only the first 500 differences are shown.</p> : null}
+          </div>
+        ) : null}
       </Section>
     </div>
   );

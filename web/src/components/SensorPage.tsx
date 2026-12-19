@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { tileValue } from "../fmt";
-import type { EventRow, History, Overview, Sensor } from "../types";
+import { fmtNum, tileValue } from "../fmt";
+import type { EventRow, History, HistoryPoint, Overview, Sensor } from "../types";
 import { ago } from "../time";
 import { Badge, Btn, Modal, copyText, when, type Notify } from "./settings/kit";
 import { Chart } from "./Chart";
@@ -14,6 +14,33 @@ const PILL: Record<string, "ok" | "warn" | "bad" | ""> = { up: "ok", warning: "w
 interface Uptime { d1: number | null; d7: number | null; d30: number | null }
 interface Beat { url: string; examples: { cron: string; fail: string; windows: string; backup: string; borg: string; rsync: string } }
 const pct = (p: number | null | undefined) => (p == null ? "–" : (p >= 99.995 ? "100" : p.toFixed(p >= 99 ? 2 : 1)) + " %");
+
+interface Summ { n: number; avg: number | null; max: number | null; min: number | null; uptime: number | null; down_buckets: number }
+interface Compare { offset: number; current: { points: HistoryPoint[]; summary: Summ }; reference: { points: HistoryPoint[]; summary: Summ } }
+const RANGE_SECONDS: Record<string, number> = { "1h": 3600, "6h": 21600, "24h": 86400, "7d": 604800, "30d": 2592000, "90d": 7776000, "365d": 31536000 };
+const COMPARE_SECONDS: Record<string, number> = { previous: 0, day: 86400, week: 604800, month: 2592000 };
+const COMPARE_OPTIONS: [string, string][] = [["previous", "the period before"], ["day", "the same time a day earlier"], ["week", "the same time a week earlier"], ["month", "the same time 30 days earlier"]];
+
+function CompareTable({ cmp, sensor }: { cmp: Compare; sensor: Pick<Sensor, "unit" | "name"> }) {
+  const a = cmp.current.summary, b = cmp.reference.summary;
+  const f = (v: number | null) => (v == null ? "–" : fmtNum(v, sensor.unit));
+  const pct = (v: number | null) => (v == null ? "–" : `${v.toFixed(2)} %`);
+  const delta = (x: number | null, y: number | null) => (x == null || y == null || y === 0 ? "–" : `${x - y >= 0 ? "+" : ""}${(((x - y) / Math.abs(y)) * 100).toFixed(0)} %`);
+  const rows: [string, string, string, string][] = [
+    ["Average", f(a.avg), f(b.avg), delta(a.avg, b.avg)],
+    ["Highest", f(a.max), f(b.max), delta(a.max, b.max)],
+    ["Lowest", f(a.min), f(b.min), delta(a.min, b.min)],
+    ["Available (approx.)", pct(a.uptime), pct(b.uptime), a.uptime != null && b.uptime != null ? `${(a.uptime - b.uptime) >= 0 ? "+" : ""}${(a.uptime - b.uptime).toFixed(2)} pts` : "–"],
+    ["Periods with a failure", String(a.down_buckets), String(b.down_buckets), "–"],
+  ];
+  return (
+    <table className="mt-3 w-full text-sm">
+      <caption className="sr-only">{sensor.name}: now compared with before</caption>
+      <thead><tr className="text-left text-muted"><th scope="col" className="py-1 font-semibold" />{["Now", "Before", "Change"].map((h) => <th key={h} scope="col" className="py-1 text-right font-semibold">{h}</th>)}</tr></thead>
+      <tbody>{rows.map(([l, x, y, d]) => <tr key={l} className="border-t border-line"><th scope="row" className="py-1.5 text-left font-normal">{l}</th><td className="py-1.5 text-right">{x}</td><td className="py-1.5 text-right text-muted">{y}</td><td className="py-1.5 text-right">{d}</td></tr>)}</tbody>
+    </table>
+  );
+}
 
 export function SensorPage({ data, id, now, rev, notify, reload }: { data: Overview; id: number; now: number; rev: number; notify: Notify; reload: () => void }) {
   let sensor: Sensor | undefined;
@@ -30,7 +57,17 @@ export function SensorPage({ data, id, now, rev, notify, reload }: { data: Overv
   const [editing, setEditing] = useState(false);
   const [showBeat, setShowBeat] = useState(false);
   const [ack, setAck] = useState<"" | "ack" | "snooze">("");
+  const [against, setAgainst] = useState("");
+  const [cmp, setCmp] = useState<Compare | null>(null);
 
+  const options = COMPARE_OPTIONS.filter(([k]) => k === "previous" || COMPARE_SECONDS[k] >= (RANGE_SECONDS[range] ?? 0));
+  useEffect(() => { if (against && !options.some(([k]) => k === against)) setAgainst(""); }, [range]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!against) { setCmp(null); return; }
+    let live = true;
+    api<Compare>(`/api/sensors/${id}/compare?range=${range}&against=${against}`).then((c) => { if (live) setCmp(c); }).catch(() => { if (live) setCmp(null); });
+    return () => { live = false; };
+  }, [id, range, against, rev]);
   useEffect(() => {
     let live = true;
     api<History>(`/api/sensors/${id}/history?range=${range}`).then((h) => { if (live) setHist(h); }).catch(() => undefined);
@@ -109,7 +146,13 @@ export function SensorPage({ data, id, now, rev, notify, reload }: { data: Overv
         <div role="tablist" aria-label="Time range" className="mb-3 flex flex-wrap gap-1">
           {RANGES.map((r) => <button key={r} role="tab" aria-selected={r === range} onClick={() => setRange(r)} className={`btn min-h-[36px] ${r === range ? "border-accent text-accent" : ""}`}>{r}</button>)}
         </div>
-        {hist ? <Chart hist={hist} sensor={s} /> : <div role="status" className="text-sm text-muted">Loading…</div>}
+        <label className="mb-3 flex items-center gap-2 text-sm"><span className="text-muted">Compare with</span>
+          <select value={against} onChange={(e: { target: { value: string } }) => setAgainst(e.target.value)} className="h-9 rounded-lg border border-line bg-panel px-2">
+            <option value="">nothing</option>
+            {options.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select></label>
+        {hist ? <Chart hist={hist} sensor={s} against={cmp && against ? { points: cmp.reference.points, offset: cmp.offset, label: (options.find(([k]) => k === against)?.[1] ?? "before").toLowerCase() } : undefined} /> : <div role="status" className="text-sm text-muted">Loading…</div>}
+        {cmp && against ? <CompareTable cmp={cmp} sensor={s} /> : null}
       </section>
 
       {isBeat && beat ? (

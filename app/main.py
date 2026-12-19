@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import alerts, auth, auth_routes, autorestart, backup, common, db, dockerops, dockerwatch, hosts, installers, live, logsearch, maint, notify, oidc, passhash, passkeys, sensors, statuspage, stats, triggers
-from . import actionlinks, certdisc, cevents, imageskip, probe, schedules, deps, labelmaint, noise, push_routes, releasenotes, report_routes, snooze, stackops, top, updatecheck
+from . import actionlinks, summary, certdisc, cevents, imageskip, probe, schedules, deps, labelmaint, noise, push_routes, releasenotes, report_routes, snooze, stackops, top, updatecheck
 from .common import NAME, TAGLINE, ACCENT, LOGO_URL, BRANDING_DIR, VERSION, audit, ctx as _ctx, hash_token as _hash
 from .auth_routes import guard, login, login_mfa, logout, login_page, LoginIn, public_base, add_key, list_keys, del_key, KeyIn  # noqa: F401
 
@@ -583,6 +583,16 @@ async def prometheus():
     return Response(stats.metrics_text(VERSION, host), media_type="text/plain; version=0.0.4; charset=utf-8")
 
 
+@app.get("/api/status")
+async def status_summary(group: str = "", device: str = "", limit: int = 20):
+    """Small JSON for dashboards (Home Assistant, Homepage ...). Works with a key of access 'only /api/status'."""
+    res = summary.build(group, device, limit)
+    if (group or device) and not res.pop("matched"):
+        raise HTTPException(404, "no such group or device")
+    res.pop("matched", None)
+    return res
+
+
 @app.get("/api/uptime")
 async def uptime():
     """Availability per status-type sensor over 24 h / 7 d / 30 d."""
@@ -918,6 +928,30 @@ async def history(sid: int, range: str = "1h"):
         "FROM readings WHERE sensor_id=? AND ts>=? GROUP BY t ORDER BY t",
         (bucket, bucket, sid, now - span))
     return {"range": range, "from": now - span, "to": now, "bucket": bucket, "points": rows}
+
+
+COMPARE = {"previous": None, "day": 86400, "week": 7 * 86400, "month": 30 * 86400}
+
+
+@app.get("/api/sensors/{sid}/compare")
+async def compare_history(sid: int, range: str = "24h", against: str = "previous"):
+    """The same sensor over two periods of equal length, for example this week and the week before."""
+    if range not in RANGES:
+        raise HTTPException(400, f"range must be one of {', '.join(RANGES)}")
+    if against not in COMPARE:
+        raise HTTPException(400, f"against must be one of {', '.join(COMPARE)}")
+    if not db.one("SELECT 1 FROM sensors WHERE id=?", (sid,)):
+        raise HTTPException(404, "sensor not found")
+    span = RANGES[range]
+    offset = COMPARE[against] or span
+    if offset < span:
+        raise HTTPException(400, "the earlier period would overlap: choose a shorter range or compare with 'previous'")
+    now = time.time()
+    bucket = max(1, span // 240)
+    cur = stats.window_points(sid, now - span, None, bucket)
+    ref = stats.window_points(sid, now - span - offset, now - offset, bucket)
+    return {"range": range, "against": against, "offset": offset, "from": now - span, "to": now, "bucket": bucket,
+            "current": {"points": cur, "summary": stats.summarize(cur)}, "reference": {"points": ref, "summary": stats.summarize(ref)}}
 
 
 @app.get("/api/devices/{did}/timeline")

@@ -91,8 +91,13 @@ def rollup(now, retention_days):
 
 def history_points(sid, span, now, bucket):
     """Chart points over a long range: hourly averages for the old part, raw readings for the recent part."""
+    return window_points(sid, now - span, None, bucket)
+
+
+def window_points(sid, start, end, bucket):
+    """Chart points between two moments (end None = up to now): hourly averages for the old part, raw readings for the recent part."""
     upto = float(kv_get("rollup_upto", "0") or 0)
-    start = now - span
+    stop = end if end is not None else 4e12
     merged = {}
 
     def put(t, sv, n, vmax, sv2, r):
@@ -106,15 +111,24 @@ def history_points(sid, span, now, bucket):
         m[4] = max(m[4], r or 0)
 
     for r in db.q("SELECT CAST(ts/? AS INTEGER)*? AS t, SUM(v*n) sv, SUM(CASE WHEN v IS NULL THEN 0 ELSE n END) n, MAX(vmax) vmax, "
-                  "SUM(COALESCE(v2,0)*n) sv2, MAX(r) r FROM readings_hourly WHERE sensor_id=? AND ts>=? AND ts<? GROUP BY t",
-                  (bucket, bucket, sid, start, upto)):
+                  "SUM(COALESCE(v2,0)*n) sv2, MAX(r) r FROM readings_hourly WHERE sensor_id=? AND ts>=? AND ts<? AND ts<? GROUP BY t",
+                  (bucket, bucket, sid, start, upto, stop)):
         put(r["t"], r["sv"], r["n"], r["vmax"], r["sv2"], r["r"])
     for r in db.q("SELECT CAST(ts/? AS INTEGER)*? AS t, SUM(value) sv, COUNT(value) n, MAX(value) vmax, SUM(COALESCE(value2,0)) sv2, "
-                  "MAX(CASE status WHEN 'down' THEN 2 WHEN 'warning' THEN 1 ELSE 0 END) r FROM readings WHERE sensor_id=? AND ts>=? AND ts>=? GROUP BY t",
-                  (bucket, bucket, sid, start, upto)):
+                  "MAX(CASE status WHEN 'down' THEN 2 WHEN 'warning' THEN 1 ELSE 0 END) r FROM readings WHERE sensor_id=? AND ts>=? AND ts>=? AND ts<? GROUP BY t",
+                  (bucket, bucket, sid, start, upto, stop)):
         put(r["t"], r["sv"], r["n"], r["vmax"], r["sv2"], r["r"])
     out = []
     for t in sorted(merged):
         sv, n, vmax, sv2, r = merged[t]
         out.append({"t": t, "v": (sv / n) if n else None, "vmax": vmax, "v2": (sv2 / n) if n and sv2 else None, "r": r})
     return out
+
+
+def summarize(points):
+    """Average, highest value and approximate availability of a series of chart points (a bucket counts as down when any reading in it was)."""
+    vals = [p["v"] for p in points if p.get("v") is not None]
+    n = len(points)
+    return {"n": n, "avg": (sum(vals) / len(vals)) if vals else None, "max": max((p["vmax"] if p.get("vmax") is not None else p["v"]) for p in points if p.get("v") is not None) if vals else None,
+            "min": min(vals) if vals else None, "uptime": round(100.0 * sum(1 for p in points if (p.get("r") or 0) < 2) / n, 2) if n else None,
+            "down_buckets": sum(1 for p in points if (p.get("r") or 0) >= 2)}

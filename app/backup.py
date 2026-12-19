@@ -8,7 +8,7 @@ import time
 from fastapi import HTTPException, Request
 from fastapi.responses import Response
 
-from . import cfgyaml, common, db, deps, kuma, schedules, sensors
+from . import cfgyaml, common, db, deps, drift, kuma, schedules, sensors
 from .common import audit, kv_get, kv_set
 
 FORMAT = "quaywatch-config"
@@ -311,6 +311,30 @@ def register(app):
             audit("configuration imported", "", f"{res['devices_added']} new devices, {res['sensors_added']} new sensors" + (" (from Uptime Kuma)" if origin == "kuma" else ""))
         return {"dry": bool(dry), "origin": origin, **res}
 
+    def drift_of(raw):
+        if len(raw) > MAX_BYTES:
+            raise HTTPException(413, "file too large")
+        data, _skipped, _notes, origin = parse_upload(raw)
+        if origin != "quaywatch" or not isinstance(data, dict) or data.get("format") not in (FORMAT, *LEGACY_FORMATS):
+            raise HTTPException(400, "this is not a Quaywatch configuration file")
+        return {**drift.compare(data, export_config())}
+
+    async def drift_upload(request: Request):
+        res = drift_of(await request.body())
+        audit("configuration compared", "", f"{res['total']} difference(s)")
+        return {"source": "upload", **res}
+
+    async def drift_file():
+        path = os.environ.get("DOCKMON_CONFIG_FILE", "").strip()
+        if not path:
+            raise HTTPException(404, "no file configured: set CONFIG_FILE in the stack (a path inside the container, for example /config/quaywatch.yaml)")
+        try:
+            with open(path, "rb") as f:
+                raw = f.read(MAX_BYTES + 1)
+        except OSError as e:
+            raise HTTPException(404, f"cannot read {path}: {e.strerror or e}")
+        return {"source": path, **drift_of(raw)}
+
     async def database():
         fd, path = tempfile.mkstemp(suffix=".db")
         os.close(fd)
@@ -331,5 +355,7 @@ def register(app):
     app.get("/api/config/export")(export)
     app.get("/api/config/export.yaml")(export_yaml)
     app.post("/api/config/import")(import_)
+    app.post("/api/config/drift")(drift_upload)
+    app.get("/api/config/drift")(drift_file)
     app.get("/api/backup/database")(database)
     return {"export": export, "export_yaml": export_yaml, "import": import_, "database": database}

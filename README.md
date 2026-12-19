@@ -204,6 +204,11 @@ The **Map** page draws the "depends on" links between devices. **Settings > Gene
 - Devices with a parent (host, router) already hold back alerts while the parent is down.
 - Both limits are set in **Settings › General › Fewer alerts** (0 switches a feature off). Restart loops of containers are reported by the container's own status sensor.
 
+## Compare, dashboards and drift check
+- **Compare:** on a sensor page choose "Compare with" (period before, a day, week or 30 days earlier). The earlier period is drawn dashed behind the current one, with a small table of average, peak and approximate availability.
+- **Home Assistant / Homepage:** create an API key with access "only /api/status" (Settings > Integrations > API keys). `GET /api/status` returns `status` (`ok`, `warning`, `down`), `text`, counts and a `problems` list. Narrow it with `?group=media` or `?device=nas`. Home Assistant: a `rest` sensor with `Authorization: Bearer <key>` and `value_template: "{{ value_json.status }}"`; Homepage: a `customapi` widget. The key dialog shows both ready to copy. Such a key is refused everywhere else.
+- **Drift check:** Settings > Backup compares an uploaded YAML/JSON export with the running configuration, so you see changes made in the UI since your last Git commit. Set `CONFIG_FILE: /config/quaywatch.yaml` and mount the folder to compare with one click.
+
 ## Roles
 | Role | May |
 |---|---|

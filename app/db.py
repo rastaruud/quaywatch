@@ -288,7 +288,7 @@ def _migrate():
             _conn.execute(f"ALTER TABLE sessions ADD COLUMN {col} {ddl}")
     if "token_enc" not in _cols("agents"):
         _conn.execute("ALTER TABLE agents ADD COLUMN token_enc TEXT NOT NULL DEFAULT ''")
-    for col, ddl in (("expires", "REAL"), ("ip_allow", "TEXT NOT NULL DEFAULT ''")):
+    for col, ddl in (("expires", "REAL"), ("ip_allow", "TEXT NOT NULL DEFAULT ''"), ("scope", "TEXT NOT NULL DEFAULT 'read'")):
         if col not in _cols("api_keys"):
             _conn.execute(f"ALTER TABLE api_keys ADD COLUMN {col} {ddl}")
 

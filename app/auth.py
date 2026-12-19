@@ -215,7 +215,7 @@ def apikey_user(token, ip):
     if now - _key_seen.get(k["id"], 0) > 60:         # don't write to the database on every scrape
         _key_seen[k["id"]] = now
         db.x("UPDATE api_keys SET last_used=? WHERE id=?", (now, k["id"]))
-    return {"kind": "key", "id": 0, "name": "api:" + k["name"], "role": "viewer", "totp_enabled": False, "source": "key", "sid": ""}
+    return {"kind": "key", "id": 0, "name": "api:" + k["name"], "role": "viewer", "totp_enabled": False, "source": "key", "sid": "", "scope": k.get("scope") or "read"}
 
 
 def principal(request):
@@ -244,7 +244,7 @@ def _under(path, prefixes):
 
 ADMIN_GET = ("/api/users", "/api/keys", "/api/audit", "/api/notifications", "/api/alert-rules", "/api/smtp", "/api/hosts", "/api/oidc",
              "/api/agents", "/api/hooks", "/api/backup", "/api/config", "/api/sessions", "/api/installers", "/api/security",
-             "/api/docker", "/api/status-config", "/api/mail", "/api/heartbeat-info", "/api/report", "/api/push", "/api/schedules", "/api/second-place")
+             "/api/docker", "/api/status-config", "/api/mail", "/api/heartbeat-info", "/api/report", "/api/push", "/api/schedules", "/api/second-place", "/api/config/drift")
 OPERATOR_GET = re.compile(r"^/api/(logsearch|containers/[^/]+/logs)$")
 OPERATOR_WRITE = re.compile(r"^/api/(containers/[^/]+/(start|stop|restart)|stacks/[^/]+/(start|stop|restart)|containers/bulk|sensors/\d+/(pause|resume|check|ack)|"
                             r"devices/\d+/mute|discover)$")

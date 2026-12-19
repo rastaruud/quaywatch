@@ -75,6 +75,8 @@ async def guard(request: Request, call_next):
             nxt = quote(path, safe="/")
             return RedirectResponse("/login" + (f"?next={nxt}" if path != "/" else ""), status_code=302)
         who = p["name"]
+        if p.get("scope") == "status" and not (path == "/api/status" and request.method in ("GET", "HEAD")):
+            return _deny_page(request, 403, "this key may only read /api/status")
         common.role_ctx.set(p["role"])
         need = auth.required_role(request.method, path)
         if RANK[p["role"]] < RANK[need]:
@@ -143,6 +145,7 @@ class KeyIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     expires_days: Optional[int] = Field(default=None, ge=1, le=3650)
     ip_allow: str = Field(default="", max_length=500)
+    scope: str = Field(default="read", max_length=10)
 
 
 HIDEABLE = ("maint", "stacks", "recent", "top")
@@ -526,18 +529,20 @@ async def put_security(b: SecurityIn, request: Request):
 
 # ----------------------------------------------------------------- api keys ----
 async def list_keys():
-    return db.q("SELECT id, name, created, last_used, expires, ip_allow FROM api_keys ORDER BY id")
+    return db.q("SELECT id, name, created, last_used, expires, ip_allow, scope FROM api_keys ORDER BY id")
 
 
 async def add_key(k: KeyIn):
     bad = common.valid_cidr_list(k.ip_allow)
     if bad:
         raise HTTPException(400, "Not an address or network: " + ", ".join(bad[:3]))
+    if k.scope not in ("read", "status"):
+        raise HTTPException(400, "scope must be read or status")
     token = "dmk_" + secrets.token_urlsafe(32)
     now = time.time()
-    kid = db.x("INSERT INTO api_keys(name, key_hash, created, expires, ip_allow) VALUES (?,?,?,?,?)",
-               (k.name.strip(), hash_token(token), now, now + k.expires_days * 86400 if k.expires_days else None, k.ip_allow.strip()))
-    audit("api key created", k.name.strip())
+    kid = db.x("INSERT INTO api_keys(name, key_hash, created, expires, ip_allow, scope) VALUES (?,?,?,?,?,?)",
+               (k.name.strip(), hash_token(token), now, now + k.expires_days * 86400 if k.expires_days else None, k.ip_allow.strip(), k.scope))
+    audit("api key created", k.name.strip(), "only /api/status" if k.scope == "status" else "")
     return {"id": kid, "name": k.name.strip(), "token": token}      # shown only once
 
 

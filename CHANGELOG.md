@@ -2,6 +2,11 @@
 
 Newest first. The release notes on GitHub are taken from the section with the same version number.
 
+## 1.9.28
+- **Compare two time ranges:** on a sensor page, "Compare with" overlays the period before, or the same time a day, week or 30 days earlier, as a dashed line (also in the tooltip) and shows average, highest, lowest and approximate availability now versus before, with the change. Only offsets at least as long as the chosen range are offered. API: `GET /api/sensors/{id}/compare?range=&against=previous|day|week|month`.
+- **Status endpoint for dashboards:** `GET /api/status` returns a short JSON summary (overall status, counts, current problems; `?group=`, `?device=`, `?limit=`). API keys get an access level: "read-only" (as before) or "only /api/status", which can read nothing else. The new key dialog shows ready-made examples for Home Assistant (REST sensor) and Homepage (customapi).
+- **Drift check:** Settings > Backup > "Compare with a configuration file" shows what differs between a YAML/JSON export (for example from Git) and the running setup: only in the file, only here, or changed. Secrets are not compared. With `CONFIG_FILE` set (a mounted file) one click compares with it. API: `POST/GET /api/config/drift` (admin).
+
 ## 1.9.27e
 - **Fix:** versions with a letter (1.9.24b, 1.9.27d) were shown as "v0.0.0" in the footer and the update check could not compare them. The version is read correctly again.
 
