@@ -2,6 +2,9 @@
 
 Newest first. The release notes on GitHub are taken from the section with the same version number.
 
+## 1.9.28d
+- The Gitea workflow and the guards in the GitHub workflows from 1.9.28c are removed again. Builds run only on GitHub as before.
+
 ## 1.9.28b
 - **Logo link:** a click on the logo or name at the top left (sidebar and phone header) now opens the overview.
 
