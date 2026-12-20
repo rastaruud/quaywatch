@@ -35,6 +35,7 @@ SENSOR_TYPES = {
     "docker_log": ("Log pattern", "matches", True),
     "docker_event": ("Container event (OOM, restarts, image change)", "events", True),
     "docker_volume": ("Volume size", "GB", True),
+    "file_age": ("Backup age (newest file in a folder)", "h", True),
     "agent_status": ("Agent Status", "", False),
     "agent_cpu": ("Agent CPU", "%", False),
     "agent_mem": ("Agent Memory", "%", False),
@@ -512,6 +513,49 @@ async def check_docker_volume(sensor, cfg, state):
     gb = b / 1e9
     txt = f"{gb:.2f} GB" if gb >= 1 else f"{b / 1e6:.0f} MB"
     return Result("up", round(gb, 3), f"{txt} used")
+
+
+def newest_file(path, pattern="*", limit=20000):
+    """(mtime, name, size, count) of the newest file below path (or of path itself when it is a file); None when there is none."""
+    import fnmatch
+    if os.path.isfile(path):
+        st = os.stat(path)
+        return st.st_mtime, os.path.basename(path), st.st_size, 1
+    best, n = None, 0
+    for root, _dirs, files in os.walk(path):
+        for f in files:
+            if not fnmatch.fnmatch(f, pattern or "*"):
+                continue
+            try:
+                st = os.stat(os.path.join(root, f))
+            except OSError:
+                continue
+            n += 1
+            if best is None or st.st_mtime > best[0]:
+                best = (st.st_mtime, f, st.st_size)
+            if n >= limit:
+                break
+    return (*best, n) if best else None
+
+
+async def check_file_age(sensor, cfg, state):
+    """The newest file in a folder (mounted into Quaywatch) must not be older than the limits: a backup that stopped running."""
+    path, pattern = (cfg.get("path") or "").strip(), (cfg.get("pattern") or "*").strip() or "*"
+    if not path:
+        return Result("down", None, "no path", error=True)
+    if not os.path.exists(path):
+        return Result("down", None, f"{path} does not exist here (is the folder mounted into the Quaywatch container?)")
+    try:
+        found = await asyncio.to_thread(newest_file, path, pattern)
+    except OSError as e:
+        return Result("unknown", None, f"could not read {path}: {str(e)[:120]}")
+    if not found:
+        return Result("down", None, f"no file matching {pattern} in {path}")
+    mtime, name, size, n = found
+    hours = max(0.0, (time.time() - mtime) / 3600)
+    age = f"{hours * 60:.0f} min" if hours < 1 else f"{hours:.1f} h" if hours < 48 else f"{hours / 24:.1f} days"
+    sz = f"{size / 1e9:.2f} GB" if size >= 1e9 else f"{size / 1e6:.1f} MB" if size >= 1e5 else f"{size} bytes"
+    return Result("up", round(hours, 2), f"newest: {name} ({sz}), {age} old")
 
 
 # ------------------------------------------------------------- heartbeat ----
@@ -1006,6 +1050,7 @@ CHECKS = {
     "docker_log": check_docker_log,
     "docker_event": check_docker_event,
     "docker_volume": check_docker_volume,
+    "file_age": check_file_age,
     "agent_raid": check_agent_raid,
     "agent_temp": check_agent_temp,
     "agent_smart": check_agent_smart,

@@ -2,6 +2,15 @@
 
 Newest first. The release notes on GitHub are taken from the section with the same version number.
 
+## 1.9.29
+- **Self-check:** Settings > System > Self-check shows whether Quaywatch itself is healthy: database, free space and write access of the data folder, overdue sensors (checks not running), Docker engine and remote hosts, notification channels, public address, time zone, sign-in. API: `GET /api/selfcheck` (admin).
+- **Backup age sensor:** new sensor type "Backup age": the newest file in a mounted folder (optionally only `*.tar.gz` and so on) must not be older than the limits (default 26 h yellow, 50 h red, fits a daily backup). Works without changing the backup job.
+- **Quiet hours:** Settings > Alerts > Quiet hours. In a daily window (for example 22:00 to 07:00, optionally only on chosen days) only "down" and its recovery are sent; warnings are only recorded. The held-back events say "[quiet hours: not sent]".
+- **Own channels per sensor:** the sensor form has "Send alerts to": tick some notification channels and this sensor's alerts go only there (for example backup problems only by e-mail). Nothing ticked = all channels as before. Stored by channel name, so it survives export/import.
+
+## 1.9.28e
+- **Fix:** the "Stacks and devices" panel on the overview showed a horizontal scrollbar. The rows reached 8 px beyond the panel; the panel now has room for that and never scrolls sideways.
+
 ## 1.9.28d
 - The Gitea workflow and the guards in the GitHub workflows from 1.9.28c are removed again. Builds run only on GitHub as before.
 

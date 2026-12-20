@@ -150,6 +150,9 @@ def with_links(n, ev):
 async def dispatch(ev):
     """Send an event to every enabled notification subscribed to its new state."""
     rows = db.q("SELECT * FROM notifications WHERE enabled=1")
+    if ev.get("only"):                                       # a sensor with its own channels (by name)
+        want = {x.lower() for x in ev["only"]}
+        rows = [r for r in rows if r["name"].lower() in want]
     for n in rows:
         n = db.parse_cfg(n)
         states = {s.strip() for s in n["states"].split(",")}

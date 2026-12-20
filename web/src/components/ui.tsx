@@ -93,7 +93,7 @@ export function Panel({ title, sub, children, id, sizeKey }: { title: string; su
     <section aria-labelledby={id} className="card min-w-0 p-5">
       <h2 id={id} className="m-0 text-[15px] font-bold">{title}</h2>
       {sub ? <div className="mb-3 mt-0.5 text-[13px] text-muted">{sub}</div> : <div className="mb-2" />}
-      {sizeKey ? <><div ref={body} className="overflow-y-auto">{children}</div><HeightGrip target={body} sizeKey={`qw.size.${sizeKey}`} label={title} /></> : children}
+      {sizeKey ? <><div ref={body} className="-mx-2 overflow-y-auto overflow-x-hidden px-2">{children}</div><HeightGrip target={body} sizeKey={`qw.size.${sizeKey}`} label={title} /></> : children}
     </section>
   );
 }

@@ -7,7 +7,7 @@ import time
 
 import importlib
 
-from . import common, db
+from . import common, db, quiet
 
 
 def _m(name):
@@ -103,6 +103,13 @@ _timer = {}
 async def submit(ev, device, sensor):
     """Entry point for every alert that passed maintenance/parent suppression."""
     kind = "recovery" if ev["new"] == "up" else "problem"
+    if not quiet.allows(ev):                                 # quiet hours: only outages get through
+        db.x("UPDATE events SET message=message||' [quiet hours: not sent]' WHERE ts=? AND sensor_id=?", (ev["ts"], ev["sensor_id"]))
+        return
+    only = [x for x in ((sensor or {}).get("config") or {}).get("notify_to") or [] if isinstance(x, str)]
+    if only:                                                 # this sensor has its own channels: no grouping, only those
+        await _send_each([({**ev, "only": only}, device, sensor)])
+        return
     if group_min() <= 0:
         await _send_each([(ev, device, sensor)])
         return

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../api";
 import { Check, Field, FormModal, Hint, Modal, Btn, numOr, type Notify } from "./settings/kit";
 import type { Device, Overview, Sensor } from "../types";
@@ -23,13 +23,14 @@ export const SFIELDS: Record<string, FieldSpec[]> = {
   docker_log: [["container", "Container name", "text"], ["pattern", "Text or pattern to look for in the log", "text"], ["regex", "The pattern is a regular expression", "checkbox"], ["level", "Only lines of this level: warning, error (blank = all)", "text"], ["minutes", "Look back … minutes (blank = 10)", "number"]],
   docker_event: [["container", "Container name", "text"], ["kind", "What to watch", "select", [["oom", "Killed for running out of memory (OOM)"], ["restarts", "Restart loop (too many starts)"], ["image", "Image changed (the container now runs a different image)"]]], ["minutes", "Look back … minutes (blank = 1440 for OOM and image changes, 10 for restarts)", "number"], ["limit", "Restart loop: yellow at this many starts, red at twice as many (blank = 3)", "number"]],
   docker_volume: [["volume", "Volume name (name@3 for Docker host 3)", "text"]],
+  file_age: [["path", "Folder or file inside the Quaywatch container (mount your backup folder), e.g. /backups", "text"], ["pattern", "Only files named … (blank = all), e.g. *.tar.gz", "text"]],
   heartbeat: [["every", "The job should check in every … minutes (blank = 60)", "number"], ["grace", "Grace before it turns red … minutes (blank = 5)", "number"]],
 };
-const DEFAULTS: Record<string, { interval: number; warn?: number; crit?: number }> = { ssl_cert: { interval: 21600, warn: 21, crit: 7 }, docker_image: { interval: 43200 }, heartbeat: { interval: 60 }, domain_expiry: { interval: 86400, warn: 30, crit: 7 }, disk_forecast: { interval: 3600, warn: 14, crit: 3 }, dns: { interval: 120, warn: 200, crit: 1000 }, inet_quality: { interval: 300, warn: 100, crit: 300 }, docker_log: { interval: 60, warn: 1, crit: 20 }, docker_event: { interval: 120 }, docker_volume: { interval: 3600 } };
+const DEFAULTS: Record<string, { interval: number; warn?: number; crit?: number }> = { file_age: { interval: 900, warn: 26, crit: 50 }, ssl_cert: { interval: 21600, warn: 21, crit: 7 }, docker_image: { interval: 43200 }, heartbeat: { interval: 60 }, domain_expiry: { interval: 86400, warn: 30, crit: 7 }, disk_forecast: { interval: 3600, warn: 14, crit: 3 }, dns: { interval: 120, warn: 200, crit: 1000 }, inet_quality: { interval: 300, warn: 100, crit: 300 }, docker_log: { interval: 60, warn: 1, crit: 20 }, docker_event: { interval: 120 }, docker_volume: { interval: 3600 } };
 
 /** Ready-made settings for backup jobs: how often the job runs, and how late a check-in may be. */
 const BACKUP_PRESETS: [string, string, number, number][] = [["Daily backup", "Backup", 1440, 180], ["Weekly backup", "Weekly backup", 10080, 720], ["Hourly job", "Hourly job", 60, 15]];
-const UNIT: Record<string, string> = { ping: "ms", http: "ms", port: "ms", docker_cpu: "% CPU", docker_mem: "% memory", docker_net: "kB/s", ssl_cert: "days left – turns yellow / red when the value is AT OR BELOW the limit", docker_image: "not used", heartbeat: "not used – the state follows the check-ins", domain_expiry: "days left – turns yellow / red when the value is AT OR BELOW the limit", disk_forecast: "days until the disk is full – yellow / red when AT OR BELOW the limit", dns: "ms for the answer", inet_quality: "ms average round trip (packet loss has its own limits above)", docker_log: "matching lines in the look-back time – yellow / red at or above the limit", docker_event: "not used – the state follows the events", docker_volume: "GB used – yellow / red at or above the limit (sizes are refreshed every 10 minutes)" };
+const UNIT: Record<string, string> = { file_age: "hours since the newest file was changed – yellow / red when the value is AT OR ABOVE the limit (26 / 50 fits a daily backup)", ping: "ms", http: "ms", port: "ms", docker_cpu: "% CPU", docker_mem: "% memory", docker_net: "kB/s", ssl_cert: "days left – turns yellow / red when the value is AT OR BELOW the limit", docker_image: "not used", heartbeat: "not used – the state follows the check-ins", domain_expiry: "days left – turns yellow / red when the value is AT OR BELOW the limit", disk_forecast: "days until the disk is full – yellow / red when AT OR BELOW the limit", dns: "ms for the answer", inet_quality: "ms average round trip (packet loss has its own limits above)", docker_log: "matching lines in the look-back time – yellow / red at or above the limit", docker_event: "not used – the state follows the events", docker_volume: "GB used – yellow / red at or above the limit (sizes are refreshed every 10 minutes)" };
 
 /** Checkboxes that start unticked (all others start ticked). */
 const OFF_BY_DEFAULT = new Set(["regex", "confirm_second"]);
@@ -53,6 +54,9 @@ export function SensorForm({ sensor, deviceId, devices, types, onClose, onSaved,
   const [runbook, setRunbook] = useState(sensor?.runbook ?? "");
   const [flap, setFlap] = useState(sensor?.flap_limit != null ? String(sensor.flap_limit) : "");
   const low = !!types[type]?.low;
+  const [channels, setChannels] = useState<string[] | null>(null);
+  const [chosen, setChosen] = useState<string[]>(() => { const v = (sensor?.config as Record<string, unknown> | undefined)?.notify_to; return Array.isArray(v) ? (v as string[]) : []; });
+  useEffect(() => { let live = true; api<{ name: string }[]>("/api/notifications").then((r) => { if (live) setChannels(r.map((x) => x.name)); }).catch(() => undefined); return () => { live = false; }; }, []);
   const pick = (t: string) => {
     setType(t); setCfg({});
     const d = DEFAULTS[t];
@@ -67,6 +71,7 @@ export function SensorForm({ sensor, deviceId, devices, types, onClose, onSaved,
       else if (t === "number") { if (val != null && String(val) !== "") config[k] = Number(val); else delete config[k]; }
       else if (val) config[k] = String(val); else delete config[k];
     }
+    if (chosen.length) (config as Record<string, unknown>).notify_to = chosen; else delete (config as Record<string, unknown>).notify_to;
     if (type === "heartbeat") { if (config.every == null) config.every = 60; if (config.grace == null) config.grace = 5; }
     const w = orNull(warn); const c = orNull(crit);
     const nm = name.trim() || types[type]?.label || type;
@@ -114,6 +119,12 @@ export function SensorForm({ sensor, deviceId, devices, types, onClose, onSaved,
       <label className="flex flex-col gap-1 text-sm"><span className="font-semibold">What to do when this goes wrong (optional)</span>
         <textarea value={runbook} maxLength={600} rows={3} onChange={(e: { target: { value: string } }) => setRunbook(e.target.value)} className="rounded-lg border border-line bg-page px-2 py-2" placeholder="Check the VPN first, then restart gluetun." />
         <span className="text-xs text-muted">Shown on the alert, in notifications and on the sensor page. {runbook.length}/600</span></label>
+      {channels && channels.length ? (
+        <fieldset className="flex flex-col gap-1 text-sm"><legend className="font-semibold">Send alerts to</legend>
+          <span className="text-xs text-muted">Nothing ticked = every channel as usual. Tick some to send this sensor's alerts only there (for example backup problems only by e-mail).</span>
+          {channels.map((c) => <Check key={c} label={c} checked={chosen.includes(c)} onChange={(v) => setChosen(v ? [...chosen, c] : chosen.filter((x) => x !== c))} />)}
+        </fieldset>
+      ) : null}
       <label className="flex flex-col gap-1 text-sm"><span className="font-semibold">Flapping detection</span>
         <select value={flap} onChange={(e: { target: { value: string } }) => setFlap(e.target.value)} className="rounded-lg border border-line bg-page px-2 py-2">
           <option value="">Use the general setting</option><option value="0">Never treat as flapping</option>

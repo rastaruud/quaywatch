@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import alerts, auth, auth_routes, autorestart, backup, common, db, dockerops, dockerwatch, hosts, installers, live, logsearch, maint, notify, oidc, passhash, passkeys, sensors, statuspage, stats, triggers
-from . import actionlinks, summary, certdisc, cevents, imageskip, probe, schedules, deps, labelmaint, noise, push_routes, releasenotes, report_routes, snooze, stackops, top, updatecheck
+from . import actionlinks, summary, certdisc, cevents, imageskip, probe, quiet, schedules, selfcheck, deps, labelmaint, noise, push_routes, releasenotes, report_routes, snooze, stackops, top, updatecheck
 from .common import NAME, TAGLINE, ACCENT, LOGO_URL, BRANDING_DIR, VERSION, audit, ctx as _ctx, hash_token as _hash
 from .auth_routes import guard, login, login_mfa, logout, login_page, LoginIn, public_base, add_key, list_keys, del_key, KeyIn  # noqa: F401
 
@@ -550,6 +550,11 @@ def validate_sensor(type_, cfg, device):
                     raise HTTPException(400, f"'{k}' must be between {lo} and {hi}")
     if type_ == "docker_volume" and not (cfg.get("volume") or "").strip():
         raise HTTPException(400, "volume name is required")
+    if type_ == "file_age" and not (cfg.get("path") or "").strip().startswith("/"):
+        raise HTTPException(400, "path is required and must be an absolute path inside the container, e.g. /backups")
+    nt = cfg.get("notify_to")
+    if nt not in (None, "") and not (isinstance(nt, list) and all(isinstance(x, str) for x in nt) and len(nt) <= 50):
+        raise HTTPException(400, "notify_to must be a list of notification channel names")
 
 
 @app.get("/api/health")
@@ -1100,6 +1105,8 @@ triggers.register(app, hook_action)
 actionlinks.register(app, hook_action, lambda sid, note: alerts.ack_sensor(sid, alerts.AckIn(note=note)), READONLY)
 schedules.register(app, hook_action, _notify_info)
 probe.register(app)
+quiet.register(app)
+selfcheck.register(app)
 dockerops.register(app, _after_action)
 
 

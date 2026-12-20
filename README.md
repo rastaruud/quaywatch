@@ -209,6 +209,12 @@ The **Map** page draws the "depends on" links between devices. **Settings > Gene
 - **Home Assistant / Homepage:** create an API key with access "only /api/status" (Settings > Integrations > API keys). `GET /api/status` returns `status` (`ok`, `warning`, `down`), `text`, counts and a `problems` list. Narrow it with `?group=media` or `?device=nas`. Home Assistant: a `rest` sensor with `Authorization: Bearer <key>` and `value_template: "{{ value_json.status }}"`; Homepage: a `customapi` widget. The key dialog shows both ready to copy. Such a key is refused everywhere else.
 - **Drift check:** Settings > Backup compares an uploaded YAML/JSON export with the running configuration, so you see changes made in the UI since your last Git commit. Set `CONFIG_FILE: /config/quaywatch.yaml` and mount the folder to compare with one click.
 
+## Self-check, backup age, quiet hours and channels per sensor
+- **Self-check** (Settings > System): one page that shows whether the monitor itself works. Look at it after an upgrade, or when messages stop coming.
+- **Backup age:** add a sensor of type "Backup age" and give it a folder that is mounted into the Quaywatch container, for example `- /volume1/backups:/backups:ro` and path `/backups`. The sensor shows the age in hours of the newest file; with the pattern `*.tar.gz` other files are ignored.
+- **Quiet hours** (Settings > Alerts): set the window in the server's time zone (set `TZ`, see the self-check). Inside it only outages are sent.
+- **Channels per sensor:** Edit sensor > "Send alerts to". E-mail alert rules (Settings > Alerts > E-mail) are separate and keep working as configured.
+
 ## Roles
 | Role | May |
 |---|---|
