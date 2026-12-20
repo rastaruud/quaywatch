@@ -26,6 +26,7 @@ export const SFIELDS: Record<string, FieldSpec[]> = {
   file_age: [["path", "Folder or file inside the Quaywatch container (mount your backup folder), e.g. /backups", "text"], ["pattern", "Only files named … (blank = all), e.g. *.tar.gz", "text"]],
   heartbeat: [["every", "The job should check in every … minutes (blank = 60)", "number"], ["grace", "Grace before it turns red … minutes (blank = 5)", "number"]],
 };
+for (const t of ["docker_status", "agent_status", "ping", "http", "port"]) SFIELDS[t] = [...(SFIELDS[t] ?? []), ["sla_target", "Availability target this month in % (optional), e.g. 99.5", "text"]];
 const DEFAULTS: Record<string, { interval: number; warn?: number; crit?: number }> = { file_age: { interval: 900, warn: 26, crit: 50 }, ssl_cert: { interval: 21600, warn: 21, crit: 7 }, docker_image: { interval: 43200 }, heartbeat: { interval: 60 }, domain_expiry: { interval: 86400, warn: 30, crit: 7 }, disk_forecast: { interval: 3600, warn: 14, crit: 3 }, dns: { interval: 120, warn: 200, crit: 1000 }, inet_quality: { interval: 300, warn: 100, crit: 300 }, docker_log: { interval: 60, warn: 1, crit: 20 }, docker_event: { interval: 120 }, docker_volume: { interval: 3600 } };
 
 /** Ready-made settings for backup jobs: how often the job runs, and how late a check-in may be. */

@@ -15,6 +15,54 @@ interface Uptime { d1: number | null; d7: number | null; d30: number | null }
 interface Beat { url: string; examples: { cron: string; fail: string; windows: string; backup: string; borg: string; rsync: string } }
 const pct = (p: number | null | undefined) => (p == null ? "–" : (p >= 99.995 ? "100" : p.toFixed(p >= 99 ? 2 : 1)) + " %");
 
+interface Note { id: number; ts: number; who: string; text: string }
+interface SlaItem { sensor_id: number; target: number; avail: number | null; minutes_allowed: number; minutes_used: number; minutes_left: number; state: "ok" | "risk" | "breached" | "nodata"; days_left: number }
+const mins = (m: number) => { const a = Math.abs(m); const t = a >= 120 ? `${(a / 60).toFixed(1)} h` : `${a.toFixed(0)} min`; return m < 0 ? `-${t}` : t; };
+
+function SlaCard({ item, month }: { item: SlaItem; month: string }) {
+  const tone = item.state === "breached" ? "text-down-fg" : item.state === "risk" ? "text-warn-fg" : "text-up-fg";
+  const word = item.state === "breached" ? "target missed" : item.state === "risk" ? "at risk" : item.state === "nodata" ? "no data yet" : "on track";
+  return (
+    <section className="card flex flex-wrap items-center gap-x-6 gap-y-2 p-3 text-sm" aria-label="Availability target">
+      <b>Target {item.target} % in {month}</b>
+      <span className={`font-semibold ${tone}`}>{word}</span>
+      <span><span className="text-muted">so far </span><b>{item.avail == null ? "–" : `${item.avail.toFixed(2)} %`}</b></span>
+      <span><span className="text-muted">downtime allowed </span><b>{mins(item.minutes_allowed)}</b></span>
+      <span><span className="text-muted">used (estimate) </span><b>{mins(item.minutes_used)}</b></span>
+      <span><span className="text-muted">left </span><b className={item.minutes_left < 0 ? "text-down-fg" : ""}>{mins(item.minutes_left)}</b></span>
+      <span className="text-muted">{item.days_left} days to go</span>
+    </section>
+  );
+}
+
+function NotesSection({ sid, canWrite, notify }: { sid: number; canWrite: boolean; notify: Notify }) {
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [text, setText] = useState("");
+  const [tick, setTick] = useState(0);
+  useEffect(() => { let live = true; api<Note[]>(`/api/sensors/${sid}/notes`).then((n) => { if (live) setNotes(n); }).catch(() => undefined); return () => { live = false; }; }, [sid, tick]);
+  const add = async () => { try { await api(`/api/sensors/${sid}/notes`, "POST", { text }); setText(""); setTick(tick + 1); } catch (e) { notify((e as Error).message, "err"); } };
+  const del = async (n: Note) => { if (!window.confirm("Delete this note?")) return; try { await api(`/api/notes/${n.id}`, "DELETE"); setTick(tick + 1); } catch (e) { notify((e as Error).message, "err"); } };
+  if (!notes.length && !canWrite) return null;
+  return (
+    <section className="card flex flex-col gap-2 p-4 text-sm" aria-label="Incident notes">
+      <h3 className="m-0 text-base font-bold">Incident notes</h3>
+      <p className="m-0 text-muted">What happened and what fixed it. The newest note is added to the next alert of this sensor, so you do not have to remember.</p>
+      {canWrite ? (
+        <div className="flex gap-2">
+          <input value={text} maxLength={600} aria-label="New incident note" placeholder="VPN died, restarting gluetun fixed it" onChange={(e: { target: { value: string } }) => setText(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-line bg-page px-2 py-2" />
+          <Btn kind="primary" onClick={() => void add()}>Add note</Btn>
+        </div>
+      ) : null}
+      {notes.map((n) => (
+        <div key={n.id} className="flex flex-wrap items-baseline gap-x-3 border-t border-line pt-2">
+          <span className="text-muted">{when(n.ts)}{n.who ? ` · ${n.who}` : ""}</span><span className="min-w-0 flex-1 break-words">{n.text}</span>
+          {canWrite ? <Btn kind="danger" label="Delete note" onClick={() => void del(n)}>Delete</Btn> : null}
+        </div>
+      ))}
+    </section>
+  );
+}
+
 interface Summ { n: number; avg: number | null; max: number | null; min: number | null; uptime: number | null; down_buckets: number }
 interface Compare { offset: number; current: { points: HistoryPoint[]; summary: Summ }; reference: { points: HistoryPoint[]; summary: Summ } }
 const RANGE_SECONDS: Record<string, number> = { "1h": 3600, "6h": 21600, "24h": 86400, "7d": 604800, "30d": 2592000, "90d": 7776000, "365d": 31536000 };
@@ -57,6 +105,8 @@ export function SensorPage({ data, id, now, rev, notify, reload }: { data: Overv
   const [editing, setEditing] = useState(false);
   const [showBeat, setShowBeat] = useState(false);
   const [ack, setAck] = useState<"" | "ack" | "snooze">("");
+  const [sla, setSla] = useState<{ month: string; item: SlaItem | null }>({ month: "", item: null });
+  useEffect(() => { let live = true; api<{ month: string; items: SlaItem[] }>("/api/sla").then((r) => { if (live) setSla({ month: r.month, item: r.items.find((i) => i.sensor_id === id) ?? null }); }).catch(() => undefined); return () => { live = false; }; }, [id, rev]);
   const [against, setAgainst] = useState("");
   const [cmp, setCmp] = useState<Compare | null>(null);
 
@@ -142,6 +192,8 @@ export function SensorPage({ data, id, now, rev, notify, reload }: { data: Overv
         </div>
       ) : null}
 
+      {sla.item ? <SlaCard item={sla.item} month={sla.month} /> : null}
+
       <section className="card p-4" aria-label="History">
         <div role="tablist" aria-label="Time range" className="mb-3 flex flex-wrap gap-1">
           {RANGES.map((r) => <button key={r} role="tab" aria-selected={r === range} onClick={() => setRange(r)} className={`btn min-h-[36px] ${r === range ? "border-accent text-accent" : ""}`}>{r}</button>)}
@@ -163,6 +215,8 @@ export function SensorPage({ data, id, now, rev, notify, reload }: { data: Overv
           <Btn onClick={() => setShowBeat(true)}>Show examples</Btn>
         </section>
       ) : null}
+
+      <NotesSection sid={id} canWrite={canOp} notify={notify} />
 
       <section aria-label="Recent events">
         <h3 className="mb-2 mt-0 text-base font-bold">Recent events</h3>

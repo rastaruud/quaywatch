@@ -1,5 +1,6 @@
 import { useState, type ChangeEvent } from "react";
-import { Btn, Hint, Section, errText, type Notify } from "./kit";
+import { api } from "../../api";
+import { Badge, Btn, Hint, Section, Switch, errText, useLoad, when, type Notify } from "./kit";
 
 interface Preview { dry: boolean; origin?: string; devices_added: number; devices_updated: number; sensors_added: number; sensors_updated: number; notifications: number; rules: number; maintenance?: number; warnings?: string[]; skipped?: string[] }
 const summary = (j: Preview) => `${j.dry ? "Preview: nothing changed yet" : "Imported"}${j.origin === "kuma" ? " (Uptime Kuma backup)" : ""}\n\nDevices: ${j.devices_added} new, ${j.devices_updated} updated\nSensors: ${j.sensors_added} new, ${j.sensors_updated} updated\nNotification channels: ${j.notifications}\nAlert rules: ${j.rules}${j.maintenance !== undefined ? `\nMaintenance windows: ${j.maintenance}` : ""}${j.warnings?.length ? "\n\nNotes:\n- " + j.warnings.join("\n- ") : ""}${j.skipped?.length ? "\n\nSkipped:\n- " + j.skipped.join("\n- ") : ""}`;
@@ -8,6 +9,27 @@ interface DriftItem { area: string; name: string; kind: "only_file" | "only_runn
 interface Drift { source: string; in_sync: boolean; total: number; truncated: boolean; summary: { only_file: number; only_running: number; differs: number }; items: DriftItem[] }
 const KIND: Record<string, string> = { only_file: "Only in the file", only_running: "Only here (running)", differs: "Different" };
 const show = (v: unknown) => (v === null || v === undefined || v === "" ? "(empty)" : typeof v === "string" ? v : JSON.stringify(v));
+
+interface Auto { folder: string; enabled: boolean; file: string; exists: boolean; size: number; last: number | null; error: string; keep: number }
+
+function AutoExport({ notify }: { notify: Notify }) {
+  const { data, reload } = useLoad<Auto>("/api/auto-export");
+  if (!data) return null;
+  const toggle = async () => { try { await api("/api/auto-export", "PUT", { enabled: !data.enabled }); await reload(); } catch (e) { notify(errText(e), "err"); } };
+  const run = async () => { try { await api("/api/auto-export/run", "POST"); notify("File written", "ok"); await reload(); } catch (e) { notify(errText(e), "err"); } };
+  return (
+    <Section id="auto" title="Automatic YAML export" aside={<><Badge tone={data.enabled && data.folder ? "ok" : ""}>{data.enabled && data.folder ? "on" : "off"}</Badge><Switch on={data.enabled} onChange={() => void toggle()} label="Write the configuration to a folder automatically" /></>}>
+      <Hint>Whenever the configuration changed, <code>quaywatch.yaml</code> is written to a folder on your server (checked every 10 minutes), plus one dated copy per day (the last {data.keep} are kept). Make that folder a Git repository and every change is in its history. Secrets are not written.</Hint>
+      {data.folder ? (
+        <>
+          <p className="m-0 text-sm">Folder in the container: <code>{data.folder}</code>{data.exists ? <> · file {(data.size / 1024).toFixed(1)} kB{data.last ? `, changed ${when(data.last)}` : ""}</> : " · no file yet"}</p>
+          {data.error ? <div role="alert" className="rounded-lg border border-down-line bg-down-bg p-2 text-sm text-down-fg">{data.error}</div> : null}
+          <div><Btn onClick={() => void run()}>Write now</Btn></div>
+        </>
+      ) : <Hint>Not set up yet. In the stack add <code>EXPORT_DIR: /export</code> and mount a folder, for example <code>- /volume1/docker/quaywatch-config:/export</code>, then restart.</Hint>}
+    </Section>
+  );
+}
 
 export function BackupTab({ name, notify, reload }: { name: string; notify: Notify; reload: () => void }) {
   const [text, setText] = useState("");
@@ -51,6 +73,7 @@ export function BackupTab({ name, notify, reload }: { name: string; notify: Noti
           <div><a className="btn min-h-[40px]" href="/api/backup/database" download>Download database</a></div>
         </Section>
       </div>
+      <AutoExport notify={notify} />
       <Section id="imp" title="Import a configuration (YAML, JSON or Uptime Kuma)">
         <Hint>Choose a YAML or JSON file from this page, or an <b>Uptime Kuma 1.x backup</b> (Kuma: Settings › Backup › Export). Existing devices with the same name are updated, new ones are added. Nothing is deleted, and you see what would happen first. From Uptime Kuma, HTTP, keyword, ping, port, DNS and push monitors become sensors (one device each); other monitor types are listed as skipped. Uptime Kuma 2 has no export file.</Hint>
         <input type="file" aria-label="Configuration file" accept=".yaml,.yml,.json,text/yaml,application/json" onChange={(e: ChangeEvent<HTMLInputElement>) => void pick(e)} className="text-sm" />

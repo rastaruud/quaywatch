@@ -215,6 +215,11 @@ The **Map** page draws the "depends on" links between devices. **Settings > Gene
 - **Quiet hours** (Settings > Alerts): set the window in the server's time zone (set `TZ`, see the self-check). Inside it only outages are sent.
 - **Channels per sensor:** Edit sensor > "Send alerts to". E-mail alert rules (Settings > Alerts > E-mail) are separate and keep working as configured.
 
+## Incident notes, availability targets and automatic export
+- **Notes:** on a sensor page, "Incident notes". Write "VPN died, restarting gluetun fixed it" once; the next alert of that sensor repeats it.
+- **SLA target:** edit an availability sensor and enter a target such as `99.5`. The sensor page shows the budget of downtime for the month and how much is left. The downtime numbers are estimates based on the checks that failed.
+- **Automatic export:** in the stack add `EXPORT_DIR: /export` and a volume such as `- /volume1/docker/quaywatch-config:/export`. Switch it on under Settings > Backup & import. In that folder run `git init` once and commit now and then; `git diff quaywatch.yaml` shows what changed in the UI.
+
 ## Roles
 | Role | May |
 |---|---|

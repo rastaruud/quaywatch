@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import alerts, auth, auth_routes, autorestart, backup, common, db, dockerops, dockerwatch, hosts, installers, live, logsearch, maint, notify, oidc, passhash, passkeys, sensors, statuspage, stats, triggers
-from . import actionlinks, summary, certdisc, cevents, imageskip, probe, quiet, schedules, selfcheck, deps, labelmaint, noise, push_routes, releasenotes, report_routes, snooze, stackops, top, updatecheck
+from . import actionlinks, summary, certdisc, cevents, imageskip, autoexport, notes, probe, quiet, schedules, selfcheck, sla, deps, labelmaint, noise, push_routes, releasenotes, report_routes, snooze, stackops, top, updatecheck
 from .common import NAME, TAGLINE, ACCENT, LOGO_URL, BRANDING_DIR, VERSION, audit, ctx as _ctx, hash_token as _hash
 from .auth_routes import guard, login, login_mfa, logout, login_page, LoginIn, public_base, add_key, list_keys, del_key, KeyIn  # noqa: F401
 
@@ -91,6 +91,8 @@ async def apply_result(s, device, res: sensors.Result):
         note = f" [maintenance: {mw['name']}]" if mw else (f" [suppressed: {par['name']} is down]" if par else "")
         ev = {"ts": now, "sensor_id": s["id"], "device_name": device["name"],
               "sensor_name": s["name"], "old": old, "new": status, "message": msg, "runbook": s.get("runbook") or ""}
+        if status in ("warning", "down"):
+            ev["last_note"] = notes.last_line(s["id"])
         db.x("INSERT INTO events(ts, sensor_id, device_name, sensor_name, old, new, message) VALUES (?,?,?,?,?,?,?)",
              (now, s["id"], device["name"], s["name"], old, status, msg + note))
         db.x("UPDATE sensors SET ack_by='', ack_ts=NULL, ack_note='' WHERE id=?", (s["id"],))       # a new state needs a new acknowledgement
@@ -270,6 +272,7 @@ async def scheduler():
                 spawn(noise.check_stable())
                 spawn(dockerops.run_scheduled(_notify_info, _after_action))
                 spawn(schedules.run_due(hook_action, _notify_info))
+                spawn(asyncio.to_thread(autoexport.maybe_run))
                 actionlinks.prune()
             if now - last_purge > 3600:
                 last_purge = now
@@ -552,6 +555,11 @@ def validate_sensor(type_, cfg, device):
         raise HTTPException(400, "volume name is required")
     if type_ == "file_age" and not (cfg.get("path") or "").strip().startswith("/"):
         raise HTTPException(400, "path is required and must be an absolute path inside the container, e.g. /backups")
+    if cfg.get("sla_target") not in (None, ""):
+        try:
+            assert 0 < float(cfg["sla_target"]) < 100
+        except Exception:
+            raise HTTPException(400, "availability target must be between 0 and 100 percent, for example 99.5")
     nt = cfg.get("notify_to")
     if nt not in (None, "") and not (isinstance(nt, list) and all(isinstance(x, str) for x in nt) and len(nt) <= 50):
         raise HTTPException(400, "notify_to must be a list of notification channel names")
@@ -1107,6 +1115,9 @@ schedules.register(app, hook_action, _notify_info)
 probe.register(app)
 quiet.register(app)
 selfcheck.register(app)
+notes.register(app)
+sla.register(app)
+autoexport.register(app)
 dockerops.register(app, _after_action)
 
 

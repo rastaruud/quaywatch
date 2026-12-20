@@ -31,6 +31,8 @@ def format_text(ev):
     text = f"{icon} {ev['device_name']} / {ev['sensor_name']}: {ev['old']} → {ev['new']}\n{ev.get('message') or ''}".strip()
     if ev.get("runbook") and ev["new"] in ("down", "warning"):
         text += f"\n\nWhat to do: {ev['runbook']}"
+    if ev.get("last_note") and ev["new"] in ("down", "warning"):
+        text += f"\n\nLast time, {ev['last_note']}"
     links = ev.get("links") or {}
     if links:
         text += "\n\n" + "\n".join(f"{actionlinks.LABEL[k]}: {u}" for k, u in links.items() if k in actionlinks.LABEL)

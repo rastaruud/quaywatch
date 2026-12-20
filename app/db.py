@@ -241,6 +241,14 @@ CREATE TABLE IF NOT EXISTS heartbeats (
     fail INTEGER NOT NULL DEFAULT 0,
     msg TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS incident_notes (          -- what happened and what fixed it, per sensor
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sensor_id INTEGER NOT NULL REFERENCES sensors(id) ON DELETE CASCADE,
+    ts REAL NOT NULL,
+    who TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_notes ON incident_notes(sensor_id, ts);
 CREATE TABLE IF NOT EXISTS avail_monthly (          -- availability per sensor and month, kept when the raw readings are purged
     sensor_id INTEGER NOT NULL REFERENCES sensors(id) ON DELETE CASCADE,
     ym TEXT NOT NULL,                                    -- 'YYYY-MM' in local time

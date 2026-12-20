@@ -2,6 +2,11 @@
 
 Newest first. The release notes on GitHub are taken from the section with the same version number.
 
+## 1.9.30
+- **Incident notes:** on a sensor page you can write what happened and what fixed it. The newest note is added to the next alert of that sensor ("Last time, 2026-12-01: ...", also as `{last_note}` / `{last_note_line}` in e-mail rules). Operators and administrators can write, everybody can read. API: `GET/POST /api/sensors/{id}/notes`, `DELETE /api/notes/{id}`.
+- **Availability targets (SLA):** for availability sensors (container status, agent, ping, web, port) the sensor form has "Availability target this month in %", for example 99.5. The sensor page then shows the month so far, the allowed downtime, how much of it is used (an estimate from the share of failed checks) and what is left, and whether the target is on track, at risk or missed. API: `GET /api/sla`.
+- **Automatic YAML export:** with `EXPORT_DIR` set to a mounted folder and the switch on (Settings > Backup & import), `quaywatch.yaml` is written whenever the configuration changed (checked every 10 minutes), plus one dated copy per day (the last 14 are kept). Turn the folder into a Git repository for a history of every change. "Write now" does it at once. API: `GET/PUT /api/auto-export`, `POST /api/auto-export/run` (admin).
+
 ## 1.9.29
 - **Self-check:** Settings > System > Self-check shows whether Quaywatch itself is healthy: database, free space and write access of the data folder, overdue sensors (checks not running), Docker engine and remote hosts, notification channels, public address, time zone, sign-in. API: `GET /api/selfcheck` (admin).
 - **Backup age sensor:** new sensor type "Backup age": the newest file in a mounted folder (optionally only `*.tar.gz` and so on) must not be older than the limits (default 26 h yellow, 50 h red, fits a daily backup). Works without changing the backup job.
